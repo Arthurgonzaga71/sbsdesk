@@ -1,0 +1,1 @@
+{"productName":"SBS Desk","version":"0.1.0","identifier":"br.com.sbs.desk","build":{"frontendDist":"../dist","devUrl":"http://localhost:5173","beforeDevCommand":"npm run dev","beforeBuildCommand":"npm run build"},"app":{"windows":[{"title":"SBS Desk","width":900,"height":680,"resizable":true}]},"bundle":{"active":true,"targets":["nsis"]}}

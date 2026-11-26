@@ -1,0 +1,9 @@
+.env
+target/
+node_modules/
+dist/
+*.db
+
+local-server/bin/x86_64/id_ed25519
+local-server/*.pid
+local-server/bin/**/*.log

@@ -1,0 +1,4 @@
+[workspace]
+members = ["api"]
+exclude = ["client/src-tauri"]
+resolver = "2"
