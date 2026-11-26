@@ -1,4 +1,4 @@
-﻿[submodule "server-fork/rustdesk-server"]
+[submodule "server-fork/rustdesk-server"]
 	path = server-fork/rustdesk-server
 	url = https://github.com/rustdesk/rustdesk-server.git
 [submodule "third_party/vcpkg"]
