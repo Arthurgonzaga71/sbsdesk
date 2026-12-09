@@ -2,8 +2,6 @@ import 'package:dash_chat_2/dash_chat_2.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
-import 'package:flutter_hbb/models/platform_model.dart';
-import 'package:flutter_hbb/desktop/widgets/sbs_design_system.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
@@ -78,17 +76,13 @@ class ChatPage extends StatelessWidget implements PageShape {
 
   @override
   Widget build(BuildContext context) {
-    final isSbsSessionChat = bind.mainGetAppNameSync() == 'SBS Desk' &&
-        type == ChatPageType.desktopCM;
     return ChangeNotifierProvider.value(
       value: chatModel,
       child: Container(
-        color: isSbsSessionChat
-            ? SbsPalette.background
-            : Theme.of(context).scaffoldBackgroundColor,
+        color: Theme.of(context).scaffoldBackgroundColor,
         child: Consumer<ChatModel>(
           builder: (context, chatModel, child) {
-            final desktopClient = type == ChatPageType.desktopCM
+            final currentClient = type == ChatPageType.desktopCM
                 ? gFFI.serverModel.clients.firstWhereOrNull(
                     (e) => e.id == chatModel.currentKey.connId)
                 : null;
@@ -98,175 +92,111 @@ class ChatPage extends StatelessWidget implements PageShape {
                             e.id != chatModel.currentKey.connId ||
                             chatModel.currentUser == null)) ||
                 type == ChatPageType.desktopCM &&
-                    (desktopClient == null || desktopClient.disconnected);
-            return Column(
+                    (currentClient == null || !currentClient.authorized || currentClient.disconnected);
+            return Stack(
               children: [
-                if (isSbsSessionChat)
-                  _buildSbsSessionChatHeader(chatModel, readOnly),
-                Expanded(
-                  child: LayoutBuilder(builder: (context, constraints) {
-                    final messageColor =
-                        isSbsSessionChat ? SbsPalette.text : Colors.white;
-                    final timestampColor = isSbsSessionChat
-                        ? SbsPalette.secondaryText
-                        : Colors.white;
-                    final chat = DashChat(
-                      onSend: chatModel.send,
-                      currentUser: chatModel.me,
-                      messages: chatModel
-                              .messages[chatModel.currentKey]?.chatMessages ??
-                          [],
-                      readOnly: readOnly,
-                      inputOptions: InputOptions(
-                        focusNode: chatModel.inputNode,
-                        textController: chatModel.textController,
-                        inputTextStyle: TextStyle(
-                            fontSize: 14,
-                            color: isSbsSessionChat
-                                ? SbsPalette.text
-                                : Theme.of(context)
-                                    .textTheme
-                                    .titleLarge
-                                    ?.color),
-                        inputDecoration: InputDecoration(
-                          isDense: true,
-                          hintText: translate('Write a message'),
-                          filled: true,
-                          fillColor: isSbsSessionChat
-                              ? SbsPalette.surface
-                              : Theme.of(context).colorScheme.background,
-                          contentPadding: EdgeInsets.all(10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10.0),
-                            borderSide: const BorderSide(
-                              width: 1,
-                              style: BorderStyle.solid,
-                            ),
+                LayoutBuilder(builder: (context, constraints) {
+                  final chat = DashChat(
+                    onSend: chatModel.send,
+                    currentUser: chatModel.me,
+                    messages: chatModel
+                            .messages[chatModel.currentKey]?.chatMessages ??
+                        [],
+                    readOnly: readOnly,
+                    inputOptions: InputOptions(
+                      focusNode: chatModel.inputNode,
+                      textController: chatModel.textController,
+                      maxInputLength: 4096,
+                      leading: type == ChatPageType.desktopCM && !readOnly
+                          ? [PopupMenuButton<String>(
+                              tooltip: 'Mensagens rápidas',
+                              icon: const Icon(Icons.chat_outlined, size: 20),
+                              onSelected: (text) {
+                                chatModel.textController.text = text;
+                                chatModel.textController.selection = TextSelection.collapsed(offset: text.length);
+                                chatModel.inputNode.requestFocus();
+                              },
+                              itemBuilder: (context) => const [
+                                'Olá! Sou do suporte de TI.',
+                                'Qual problema você está enfrentando?',
+                                'Estou verificando o problema.',
+                                'Por favor, aguarde um momento.',
+                                'Preciso reiniciar seu computador.',
+                                'Pode realizar um teste, por favor?',
+                                'O problema foi resolvido?',
+                                'Atendimento finalizado. Obrigado!',
+                              ].map((text) => PopupMenuItem(value: text, child: Text(text))).toList(),
+                            )]
+                          : null,
+                      inputTextStyle: TextStyle(
+                          fontSize: 14,
+                          color: Theme.of(context).textTheme.titleLarge?.color),
+                      inputDecoration: InputDecoration(
+                        isDense: true,
+                        hintText: translate('Write a message'),
+                        filled: true,
+                        fillColor: Theme.of(context).colorScheme.background,
+                        contentPadding: EdgeInsets.all(10),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10.0),
+                          borderSide: const BorderSide(
+                            width: 1,
+                            style: BorderStyle.solid,
                           ),
-                          enabledBorder: isSbsSessionChat
-                              ? OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  borderSide: const BorderSide(
-                                      color: SbsPalette.outline),
-                                )
-                              : null,
-                          focusedBorder: isSbsSessionChat
-                              ? OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  borderSide: const BorderSide(
-                                      color: SbsPalette.accent, width: 1.2),
-                                )
-                              : null,
-                        ),
-                        sendButtonBuilder: defaultSendButton(
-                          padding:
-                              EdgeInsets.symmetric(horizontal: 6, vertical: 0),
-                          color: isSbsSessionChat
-                              ? SbsPalette.primary
-                              : MyTheme.accent,
-                          icon: Icons.send_rounded,
                         ),
                       ),
-                      messageOptions: MessageOptions(
-                        showOtherUsersAvatar: false,
-                        showOtherUsersName: false,
-                        textColor: messageColor,
-                        maxWidth: constraints.maxWidth * 0.7,
-                        messageTextBuilder: (message, _, __) {
-                          final isOwnMessage = message.user.id.isBlank!;
-                          return Column(
-                            crossAxisAlignment: isOwnMessage
-                                ? CrossAxisAlignment.end
-                                : CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(message.text,
-                                  style: TextStyle(color: messageColor)),
-                              Text(
-                                "${message.createdAt.hour}:${message.createdAt.minute.toString().padLeft(2, '0')}",
-                                style: TextStyle(
-                                  color: timestampColor,
-                                  fontSize: isSbsSessionChat ? 9 : 8,
-                                ),
-                              ).marginOnly(top: 3),
-                            ],
-                          );
-                        },
-                        messageDecorationBuilder:
-                            (message, previousMessage, nextMessage) {
-                          final isOwnMessage = message.user.id.isBlank!;
-                          return defaultMessageDecoration(
-                            color: isSbsSessionChat
-                                ? (isOwnMessage
-                                    ? SbsPalette.primary
-                                    : SbsPalette.card)
-                                : (isOwnMessage
-                                    ? MyTheme.accent
-                                    : Colors.blueGrey),
-                            borderTopLeft: 8,
-                            borderTopRight: 8,
-                            borderBottomRight: isOwnMessage ? 2 : 8,
-                            borderBottomLeft: isOwnMessage ? 8 : 2,
-                          );
-                        },
+                      sendButtonBuilder: defaultSendButton(
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+                        color: MyTheme.accent,
+                        icon: Icons.send_rounded,
                       ),
-                    ).workaroundFreezeLinuxMint();
-                    return SelectionArea(child: chat);
-                  }),
-                ),
+                    ),
+                    messageOptions: MessageOptions(
+                      showOtherUsersAvatar: false,
+                      showOtherUsersName: false,
+                      textColor: Colors.white,
+                      maxWidth: constraints.maxWidth * 0.7,
+                      messageTextBuilder: (message, _, __) {
+                        final isOwnMessage = message.user.id == chatModel.me.id;
+                        return Column(
+                          crossAxisAlignment: isOwnMessage
+                              ? CrossAxisAlignment.end
+                              : CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(message.text,
+                                style: TextStyle(color: Colors.white)),
+                            Text(
+                              "${message.createdAt.hour}:${message.createdAt.minute.toString().padLeft(2, '0')}",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 8,
+                              ),
+                            ).marginOnly(top: 3),
+                          ],
+                        );
+                      },
+                      messageDecorationBuilder:
+                          (message, previousMessage, nextMessage) {
+                        final isOwnMessage = message.user.id == chatModel.me.id;
+                        return defaultMessageDecoration(
+                          color:
+                              isOwnMessage ? const Color(0xFFD71936) : const Color(0xFF30343B),
+                          borderTopLeft: 8,
+                          borderTopRight: 8,
+                          borderBottomRight: isOwnMessage ? 2 : 8,
+                          borderBottomLeft: isOwnMessage ? 8 : 2,
+                        );
+                      },
+                    ),
+                  ).workaroundFreezeLinuxMint();
+                  return SelectionArea(child: chat);
+                }),
               ],
             ).paddingOnly(bottom: 8);
           },
         ),
       ),
-    );
-  }
-
-  Widget _buildSbsSessionChatHeader(ChatModel model, bool readOnly) {
-    final currentUser = model.currentUser?.firstName?.trim() ?? '';
-    final title = currentUser.isEmpty ? 'Dispositivo remoto' : currentUser;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 11, 14, 10),
-      decoration: const BoxDecoration(
-        color: SbsPalette.surface,
-        border: Border(bottom: BorderSide(color: SbsPalette.outline)),
-      ),
-      child: Row(children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: SbsPalette.primary.withOpacity(.18),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: const Icon(Icons.forum_rounded,
-              color: SbsPalette.accent, size: 17),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Chat da sessão',
-                  style: TextStyle(
-                      color: SbsPalette.secondaryText,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(height: 2),
-              Text('$title  •  ${model.currentKey.peerId}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: SbsPalette.text,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700)),
-            ],
-          ),
-        ),
-        SbsStatusPill(
-          label: readOnly ? 'Encerrada' : 'Ativa',
-          color: readOnly ? SbsPalette.warning : SbsPalette.success,
-        ),
-      ]),
     );
   }
 }

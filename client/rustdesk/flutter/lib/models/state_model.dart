@@ -7,12 +7,6 @@ import './platform_model.dart';
 
 enum SvcStatus { notReady, connecting, ready }
 
-SvcStatus svcStatusFromServerCode(int statusCode) {
-  if (statusCode == 1) return SvcStatus.ready;
-  if (statusCode == 0) return SvcStatus.connecting;
-  return SvcStatus.notReady;
-}
-
 class StateGlobal {
   int _windowId = -1;
   final RxBool _fullscreen = false.obs;

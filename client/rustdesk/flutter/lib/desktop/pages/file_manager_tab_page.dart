@@ -8,7 +8,6 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/desktop/pages/file_manager_page.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
-import 'package:flutter_hbb/desktop/widgets/sbs_design_system.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:get/get.dart';
 
@@ -112,55 +111,22 @@ class _FileManagerTabPageState extends State<FileManagerTabPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
-    final scaffold = Scaffold(
-        backgroundColor:
-            isSbsDesk ? SbsPalette.background : Theme.of(context).cardColor,
+    final child = Scaffold(
+        backgroundColor: Theme.of(context).cardColor,
         body: DesktopTab(
           controller: tabController,
-          showTitle: isSbsDesk,
           onWindowCloseButton: handleWindowCloseButton,
           tail: const AddButton(),
-          selectedTabBackgroundColor: isSbsDesk ? SbsPalette.card : null,
-          unSelectedTabBackgroundColor: isSbsDesk ? SbsPalette.surface : null,
-          selectedBorderColor: isSbsDesk ? SbsPalette.accent : MyTheme.accent,
+          selectedBorderColor: MyTheme.accent,
           labelGetter: DesktopTab.tablabelGetter,
         ));
-    final child = isSbsDesk
-        ? Theme(
-            data: Theme.of(context).copyWith(
-              brightness: Brightness.dark,
-              primaryColor: SbsPalette.primary,
-              scaffoldBackgroundColor: SbsPalette.background,
-              canvasColor: SbsPalette.background,
-              cardColor: SbsPalette.surface,
-              dividerColor: SbsPalette.outline,
-              hoverColor: SbsPalette.outline.withOpacity(.55),
-              textTheme: Theme.of(context).textTheme.apply(
-                    bodyColor: SbsPalette.text,
-                    displayColor: SbsPalette.text,
-                  ),
-              colorScheme: Theme.of(context).colorScheme.copyWith(
-                    brightness: Brightness.dark,
-                    primary: SbsPalette.primary,
-                    secondary: SbsPalette.accent,
-                    surface: SbsPalette.surface,
-                    background: SbsPalette.background,
-                  ),
-            ),
-            child: scaffold,
-          )
-        : scaffold;
     final tabWidget = isLinux
         ? buildVirtualWindowFrame(context, child)
         : workaroundWindowBorder(
             context,
             Container(
               decoration: BoxDecoration(
-                  border: Border.all(
-                      color: isSbsDesk
-                          ? SbsPalette.outline
-                          : MyTheme.color(context).border!)),
+                  border: Border.all(color: MyTheme.color(context).border!)),
               child: child,
             ));
     return isMacOS || kUseCompatibleUiMode

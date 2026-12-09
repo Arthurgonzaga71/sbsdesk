@@ -542,22 +542,6 @@ fn fix_cursor_mask(
 
 define_windows_service!(ffi_service_main, service_main);
 
-fn get_service_name() -> String {
-    if crate::get_app_name() == "SBS Desk" {
-        "SBSDesk".to_owned()
-    } else {
-        crate::get_app_name()
-    }
-}
-
-fn get_app_exe_name() -> String {
-    if crate::get_app_name() == "SBS Desk" {
-        "SBSDesk.exe".to_owned()
-    } else {
-        format!("{}.exe", crate::get_app_name())
-    }
-}
-
 fn service_main(arguments: Vec<OsString>) {
     if let Err(e) = run_service(arguments) {
         log::error!("run_service failed: {}", e);
@@ -566,7 +550,7 @@ fn service_main(arguments: Vec<OsString>) {
 
 pub fn start_os_service() {
     if let Err(e) =
-        windows_service::service_dispatcher::start(get_service_name(), ffi_service_main)
+        windows_service::service_dispatcher::start(crate::get_app_name(), ffi_service_main)
     {
         log::error!("start_service failed: {}", e);
     }
@@ -686,7 +670,7 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
     };
 
     // Register system service event handler
-    let status_handle = service_control_handler::register(get_service_name(), event_handler)?;
+    let status_handle = service_control_handler::register(crate::get_app_name(), event_handler)?;
 
     let next_status = ServiceStatus {
         // Should match the one from system service registry
@@ -862,15 +846,6 @@ pub fn launch_privileged_process(session_id: DWORD, cmd: &str) -> ResultType<HAN
 
 pub fn run_as_user(arg: Vec<&str>) -> ResultType<Option<std::process::Child>> {
     run_exe_in_cur_session(std::env::current_exe()?.to_str().unwrap_or(""), arg, false)
-}
-
-/// Starts an interactive helper in the current user's visible desktop.
-///
-/// The connection-manager is the consent surface for incoming desktop access.
-/// It must never be launched as a hidden window, otherwise the pending request
-/// reaches the remote computer but the user has nothing to accept.
-pub fn run_as_user_visible(arg: Vec<&str>) -> ResultType<Option<std::process::Child>> {
-    run_exe_in_cur_session(std::env::current_exe()?.to_str().unwrap_or(""), arg, true)
 }
 
 pub fn run_exe_direct(
@@ -1527,7 +1502,7 @@ fn get_install_info_with_subkey(subkey: String) -> (String, String, String, Stri
         "%ProgramData%\\Microsoft\\Windows\\Start Menu\\Programs\\{}",
         crate::get_app_name()
     );
-    let exe = format!("{}\\{}", path, get_app_exe_name());
+    let exe = format!("{}\\{}.exe", path, crate::get_app_name());
     (subkey, path, start_menu, exe)
 }
 
@@ -1563,13 +1538,13 @@ pub fn rename_exe_cmd(src_exe: &str, path: &str) -> ResultType<String> {
         .ok_or(anyhow!("Can't get file name of {src_exe}"))?
         .to_string_lossy()
         .to_string();
-    let exe_name = get_app_exe_name();
-    if src_exe_filename == exe_name {
+    let app_name = crate::get_app_name();
+    if src_exe_filename == format!("{app_name}.exe") {
         Ok("".to_owned())
     } else {
         Ok(format!(
             "
-        move /Y \"{path}\\{src_exe_filename}\" \"{path}\\{exe_name}\"
+        move /Y \"{path}\\{src_exe_filename}\" \"{path}\\{app_name}.exe\"
         ",
         ))
     }
@@ -3643,9 +3618,8 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
     };
 
     let filter = format!(" /FI \"PID ne {}\"", get_current_pid());
-    let service_name = get_service_name();
     let restore_service_cmd = if is_service_running {
-        format!("sc start {service_name}")
+        format!("sc start {}", &app_name)
     } else {
         "".to_owned()
     };
@@ -3677,7 +3651,7 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
     let cmds = format!(
         "
 chcp 65001
-sc stop {service_name}
+sc stop {app_name}
 taskkill /F /IM {app_name}.exe{filter}
 {reg_cmd}
 {copy_exe}
@@ -3689,7 +3663,6 @@ taskkill /F /IM {app_name}.exe{filter}
 {sleep}
     ",
         app_name = app_name,
-        service_name = service_name,
         copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
         rename_exe = rename_exe_cmd(&src_exe, &path)?,
         remove_meta_toml = remove_meta_toml_cmd(is_msi.unwrap_or(true), &path),
@@ -4056,11 +4029,11 @@ pub fn handle_service_control() -> Option<std::process::ExitCode> {
 }
 
 fn service_control_command(operation: &str, exe: &str, installed_now: bool) -> ResultType<String> {
-    let service_name = get_service_name();
+    let app_name = crate::get_app_name();
     let is_create = matches!(operation, "create-service" | "create-service-with-rollback");
     let legacy = match operation {
         "create-service" | "create-service-with-rollback" => get_create_service(exe),
-        "remove" => format!("sc stop {service_name}\r\nsc delete {service_name}"),
+        "remove" => format!("sc stop {app_name}\r\nsc delete {app_name}"),
         _ => bail!("Unsupported service operation: {operation}"),
     };
     if legacy.is_empty() || (is_create && Config::get_option("stop-service") == "Y") {
@@ -4086,7 +4059,7 @@ fn service_control_command(operation: &str, exe: &str, installed_now: bool) -> R
         String::new()
     };
     Ok(format!(
-        "start \"\" /b /wait \"{exe}\" --service-control {operation} \"{service_name}\"{executable_argument}\r\n\
+        "start \"\" /b /wait \"{exe}\" --service-control {operation} \"{app_name}\"{executable_argument}\r\n\
          if not \"%errorlevel%\"==\"0\" exit /b %errorlevel%"
     ))
 }
@@ -4102,15 +4075,14 @@ fn get_import_config(exe: &str) -> String {
     let config_path = Config::file();
     let config_path = escape_nested_cmd_ampersands(config_path.to_str().unwrap_or(""));
     format!("
-sc stop {service_name}
-sc delete {service_name}
-sc create {service_name} binpath= \"\\\"{exe}\\\" --import-config \\\"{config_path}\\\"\" start= auto DisplayName= \"{app_name} Service\"
-sc start {service_name}
-sc stop {service_name}
-sc delete {service_name}
+sc stop {app_name}
+sc delete {app_name}
+sc create {app_name} binpath= \"\\\"{exe}\\\" --import-config \\\"{config_path}\\\"\" start= auto DisplayName= \"{app_name} Service\"
+sc start {app_name}
+sc stop {app_name}
+sc delete {app_name}
 ",
     app_name = crate::get_app_name(),
-    service_name = get_service_name(),
 )
 }
 
@@ -4126,10 +4098,10 @@ if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{ap
     } else {
         let exe = escape_nested_cmd_ampersands(exe);
         format!("
-sc create {service_name} binpath= \"\\\"{exe}\\\" --service\" start= auto DisplayName= \"{app_name} Service\"
-sc start {service_name}
+sc create {app_name} binpath= \"\\\"{exe}\\\" --service\" start= auto DisplayName= \"{app_name} Service\"
+sc start {app_name}
 ",
-    app_name = crate::get_app_name(), service_name = get_service_name())
+    app_name = crate::get_app_name())
     }
 }
 
@@ -4339,7 +4311,7 @@ fn get_uninstall_amyuni_idd() -> String {
 
 #[inline]
 pub fn is_self_service_running() -> bool {
-    is_service_running(&get_service_name())
+    is_service_running(&crate::get_app_name())
 }
 
 pub fn is_service_running(service_name: &str) -> bool {

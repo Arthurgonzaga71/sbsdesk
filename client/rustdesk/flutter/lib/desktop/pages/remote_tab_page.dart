@@ -10,13 +10,13 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/desktop/pages/remote_page.dart';
+import 'package:flutter_hbb/desktop/pages/sbs_chat_window.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/desktop/widgets/material_mod_popup_menu.dart'
     as mod_menu;
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
-import 'package:flutter_hbb/desktop/widgets/sbs_design_system.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:bot_toast/bot_toast.dart';
@@ -132,13 +132,10 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
     final child = Scaffold(
       backgroundColor: Theme.of(context).colorScheme.background,
       body: DesktopTab(
         controller: tabController,
-        showLogo: true,
-        showTitle: isSbsDesk,
         onWindowCloseButton: handleWindowCloseButton,
         tail: Row(
           mainAxisSize: MainAxisSize.min,
@@ -147,9 +144,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
             const AddButton(),
           ],
         ),
-        selectedTabBackgroundColor: isSbsDesk ? SbsPalette.card : null,
-        unSelectedTabBackgroundColor: isSbsDesk ? SbsPalette.surface : null,
-        selectedBorderColor: isSbsDesk ? SbsPalette.accent : MyTheme.accent,
+        selectedBorderColor: MyTheme.accent,
         pageViewBuilder: (pageView) => pageView,
         labelGetter: DesktopTab.tablabelGetter,
         tabBuilder: (key, icon, label, themeConf) => Obx(() {
@@ -195,32 +190,6 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
                   ).paddingOnly(right: 5),
                 ),
                 label,
-                if (isSbsDesk) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: (direct ? SbsPalette.success : SbsPalette.warning)
-                          .withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(
-                        color:
-                            (direct ? SbsPalette.success : SbsPalette.warning)
-                                .withOpacity(0.4),
-                      ),
-                    ),
-                    child: Text(
-                      direct ? 'DIRETA' : 'RELAY',
-                      style: TextStyle(
-                        color: direct ? SbsPalette.success : SbsPalette.warning,
-                        fontSize: 8,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
-                      ),
-                    ),
-                  ),
-                ],
                 unreadMessageCountBuilder(UnreadChatCountState.find(key))
                     .marginOnly(left: 4),
               ],
@@ -454,6 +423,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
       RemoteCountState.find().value = tabController.length;
 
   Future<dynamic> _remoteMethodHandler(call, fromWindowId) async {
+    if (call.method == sbsChatEvent) return SbsChatWindowBridge.handle(call, fromWindowId);
     debugPrint(
         "[Remote Page] call ${call.method} with args ${call.arguments} from window $fromWindowId");
 

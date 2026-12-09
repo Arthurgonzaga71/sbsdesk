@@ -86,8 +86,6 @@ message LoginRequest {
   string avatar = 17;
   bytes trusted_device_v2_token = 18;
   bool trusted_device_v2_supported = 19;
-  // Optional requester-provided context for the controlled device's approval UI.
-  string request_reason = 20;
 }
 
 message Terminal {

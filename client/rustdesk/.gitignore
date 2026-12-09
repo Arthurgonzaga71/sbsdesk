@@ -15,9 +15,7 @@ src/version.rs
 cert.pfx
 *.bak
 *png
-!flutter/assets/sbs_grupo_logo.png
 *svg
-!flutter/assets/sbsdesk_icon.svg
 *jpg
 sciter.dll
 **pdb

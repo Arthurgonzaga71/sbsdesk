@@ -203,7 +203,6 @@ impl VideoFrameController {
         }
     }
 
-    #[tokio::main(flavor = "current_thread")]
     async fn try_wait_next(&mut self, fetched_conn_ids: &mut HashSet<i32>, timeout_millis: u64) {
         if self.send_conn_ids.is_empty() {
             return;
@@ -711,6 +710,11 @@ fn run(vs: VideoService) -> ResultType<()> {
     }
 
     let mut frame_controller = VideoFrameController::new(display_idx);
+    // The capture service runs on a dedicated synchronous thread. Reuse its
+    // runtime instead of constructing one on every frame acknowledgement wait.
+    let frame_wait_runtime = hbb_common::tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
 
     let start = time::Instant::now();
     let mut last_check_displays = time::Instant::now();
@@ -1013,11 +1017,22 @@ fn run(vs: VideoService) -> ResultType<()> {
             if vs.source.is_monitor() {
                 check_privacy_mode_changed(&sp, display_idx, &c)?;
             }
-            frame_controller.try_wait_next(&mut fetched_conn_ids, 300);
+            frame_wait_runtime.block_on(frame_controller.try_wait_next(&mut fetched_conn_ids, 300));
             // break if all connections have received current frame
             if fetched_conn_ids.len() >= frame_controller.send_conn_ids.len() {
                 break;
             }
+        }
+        let wait_elapsed = wait_begin.elapsed();
+        if !frame_controller.send_conn_ids.is_empty() && wait_elapsed >= Duration::from_millis(250) {
+            hbb_common::throttled_log!(
+                Duration::from_secs(10),
+                warn,
+                "Video frame acknowledgement wait: {} ms; acknowledged {}/{} connections",
+                wait_elapsed.as_millis(),
+                fetched_conn_ids.len(),
+                frame_controller.send_conn_ids.len()
+            );
         }
         DISPLAY_CONN_IDS.lock().unwrap().remove(&display_idx);
 
@@ -1576,6 +1591,32 @@ fn handle_screenshot(screenshot: Screenshot, msg: String, w: usize, h: usize, da
 #[cfg(test)]
 mod tests {
     use super::refresh_allowed;
+
+    #[test]
+    fn frame_wait_reuses_runtime_for_notifications_and_timeout() {
+        use super::{VideoFrameController, FRAME_FETCHED_NOTIFIERS};
+        use hbb_common::tokio::{runtime::Builder, sync::{mpsc::unbounded_channel, Mutex}};
+        use std::{collections::HashSet, sync::Arc};
+
+        let display = usize::MAX;
+        let (sender, receiver) = unbounded_channel();
+        FRAME_FETCHED_NOTIFIERS.lock().unwrap().insert(
+            display, (sender.clone(), Arc::new(Mutex::new(receiver))));
+        let mut controller = VideoFrameController::new(display);
+        controller.send_conn_ids.insert(17);
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+        let mut fetched = HashSet::new();
+        sender.send((17, None)).unwrap();
+        runtime.block_on(controller.try_wait_next(&mut fetched, 50));
+        assert!(fetched.contains(&17));
+        fetched.clear();
+        runtime.block_on(controller.try_wait_next(&mut fetched, 1));
+        assert!(fetched.is_empty());
+        sender.send((17, None)).unwrap();
+        runtime.block_on(controller.try_wait_next(&mut fetched, 50));
+        assert!(fetched.contains(&17));
+        FRAME_FETCHED_NOTIFIERS.lock().unwrap().remove(&display);
+    }
 
     #[test]
     fn refresh_waits_for_hw_encoder_warmup() {

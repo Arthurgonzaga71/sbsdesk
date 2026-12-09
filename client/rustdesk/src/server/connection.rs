@@ -2381,7 +2381,6 @@ impl Connection {
             port_forward: self.port_forward_address.clone(),
             peer_id,
             name,
-            request_reason: self.lr.request_reason.clone(),
             avatar: self.lr.avatar.clone(),
             authorized,
             keyboard: self.keyboard,
@@ -2774,9 +2773,6 @@ impl Connection {
             hasher.update(bytes);
         };
         push(lr.my_id.as_bytes());
-        // A requested reason is part of the operator-visible approval scope. It must not be
-        // replaced during a password/2FA retry for the same session.
-        push(lr.request_reason.as_bytes());
         // Payloads are destructured exhaustively: a new field fails to compile until it is
         // either latched here or deliberately ignored.
         match lr.union.as_ref() {
@@ -6433,14 +6429,7 @@ async fn start_ipc(
                 #[cfg(not(any(target_os = "linux")))]
                 {
                     log::debug!("Start cm");
-                    #[cfg(windows)]
-                    {
-                        res = crate::platform::windows::run_as_user_visible(args.clone());
-                    }
-                    #[cfg(not(windows))]
-                    {
-                        res = crate::platform::run_as_user(args.clone());
-                    }
+                    res = crate::platform::run_as_user(args.clone());
                 }
                 #[cfg(target_os = "linux")]
                 {
@@ -7452,9 +7441,6 @@ mod test {
         let mut rotated_id = first.clone();
         rotated_id.my_id = "rotated-id".to_owned();
         assert_ne!(scope(&first), scope(&rotated_id));
-        let mut changed_reason = first.clone();
-        changed_reason.request_reason = "different approval context".to_owned();
-        assert_ne!(scope(&first), scope(&changed_reason));
         assert_ne!(scope(&first), scope(&port_forward("10.0.0.5")));
         let mut moved_port = port_forward("localhost");
         moved_port.mut_port_forward().port = 22;

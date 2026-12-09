@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:back_button_interceptor/back_button_interceptor.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
@@ -37,7 +38,6 @@ import 'desktop/pages/remote_page.dart' as desktop_remote;
 import 'desktop/pages/file_manager_page.dart' as desktop_file_manager;
 import 'desktop/pages/view_camera_page.dart' as desktop_view_camera;
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
-import 'package:flutter_hbb/desktop/widgets/sbs_request_reason_dialog.dart';
 import 'models/model.dart';
 import 'models/platform_model.dart';
 
@@ -248,18 +248,18 @@ class ColorThemeExtension extends ThemeExtension<ColorThemeExtension> {
 class MyTheme {
   MyTheme._();
 
-  static const Color grayBg = Color(0xFFF3F6FB);
-  static const Color accent = Color(0xFF2D68F5);
-  static const Color accent50 = Color(0x802D68F5);
-  static const Color accent80 = Color(0xCC2D68F5);
-  static const Color canvasColor = Color(0xFF0B1220);
-  static const Color border = Color(0xFFE0E7F0);
-  static const Color idColor = Color(0xFF2D68F5);
-  static const Color darkGray = Color(0xFF748198);
-  static const Color cmIdColor = Color(0xFF16846C);
-  static const Color dark = Color(0xFF17243A);
-  static const Color button = Color(0xFF2D68F5);
-  static const Color hoverBorder = Color(0xFF9AAAC0);
+  static const Color grayBg = Color(0xFFEFEFF2);
+  static const Color accent = Color(0xFFC71F34);
+  static const Color accent50 = Color(0x77C71F34);
+  static const Color accent80 = Color(0xAAC71F34);
+  static const Color canvasColor = Color(0xFF212121);
+  static const Color border = Color(0xFFCCCCCC);
+  static const Color idColor = Color(0xFFE44758);
+  static const Color darkGray = Color.fromARGB(255, 148, 148, 148);
+  static const Color cmIdColor = Color(0xFF21790B);
+  static const Color dark = Colors.black87;
+  static const Color button = Color(0xFFC71F34);
+  static const Color hoverBorder = Color(0xFF999999);
 
   // ListTile
   static const ListTileThemeData listTileTheme = ListTileThemeData(
@@ -373,67 +373,42 @@ class MyTheme {
     // https://stackoverflow.com/questions/77537315/after-upgrading-to-flutter-3-16-the-app-bar-background-color-button-size-and
     useMaterial3: false,
     brightness: Brightness.light,
-    fontFamily: isWindows ? 'Segoe UI' : null,
-    hoverColor: Color(0xFFEAF0FA),
-    scaffoldBackgroundColor: Color(0xFFF3F6FB),
+    hoverColor: Color.fromARGB(255, 224, 224, 224),
+    scaffoldBackgroundColor: Colors.white,
     dialogBackgroundColor: Colors.white,
-    canvasColor: Color(0xFFF3F6FB),
     appBarTheme: AppBarTheme(
-      backgroundColor: Color(0xFFF3F6FB),
-      foregroundColor: Color(0xFF17243A),
       shadowColor: Colors.transparent,
     ),
     dialogTheme: DialogTheme(
-      elevation: 12,
+      elevation: 15,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(18.0),
         side: BorderSide(
           width: 1,
-          color: Color(0xFFE3E9F2),
+          color: grayBg,
         ),
       ),
     ),
     scrollbarTheme: scrollbarTheme,
     inputDecorationTheme: isDesktop
         ? InputDecorationTheme(
-            fillColor: Colors.white,
+            fillColor: grayBg,
             filled: true,
             isDense: true,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xFFE0E7F0)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xFFE0E7F0)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: accent, width: 1.5),
+              borderRadius: BorderRadius.circular(8),
             ),
           )
         : null,
     textTheme: const TextTheme(
-        titleLarge: TextStyle(
-            fontSize: 20,
-            color: Color(0xFF17243A),
-            fontWeight: FontWeight.w600),
-        titleSmall: TextStyle(
-            fontSize: 14,
-            color: Color(0xFF34445F),
-            fontWeight: FontWeight.w600),
-        bodySmall:
-            TextStyle(fontSize: 12, color: Color(0xFF64738A), height: 1.4),
+        titleLarge: TextStyle(fontSize: 19, color: Colors.black87),
+        titleSmall: TextStyle(fontSize: 14, color: Colors.black87),
+        bodySmall: TextStyle(fontSize: 12, color: Colors.black87, height: 1.25),
         bodyMedium:
-            TextStyle(fontSize: 14, color: Color(0xFF34445F), height: 1.4),
-        labelLarge: TextStyle(
-            fontSize: 14.0,
-            color: Color(0xFF2D68F5),
-            fontWeight: FontWeight.w600)),
-    cardColor: Colors.white,
-    hintColor: Color(0xFF8794A8),
+            TextStyle(fontSize: 14, color: Colors.black87, height: 1.25),
+        labelLarge: TextStyle(fontSize: 16.0, color: MyTheme.accent80)),
+    cardColor: grayBg,
+    hintColor: Color(0xFFAAAAAA),
     visualDensity: VisualDensity.adaptivePlatformDensity,
     tabBarTheme: const TabBarTheme(
       labelColor: Colors.black87,
@@ -476,14 +451,8 @@ class MyTheme {
     menuBarTheme: MenuBarThemeData(
         style:
             MenuStyle(backgroundColor: MaterialStatePropertyAll(Colors.white))),
-    dividerColor: Color(0xFFE4EAF2),
-    colorScheme: const ColorScheme.light(
-      primary: Color(0xFF2D68F5),
-      secondary: Color(0xFF28AFC0),
-      background: Color(0xFFF3F6FB),
-      surface: Colors.white,
-      error: Color(0xFFD64554),
-    ),
+    colorScheme: ColorScheme.light(
+        primary: accent, secondary: accent, background: grayBg),
     popupMenuTheme: PopupMenuThemeData(
         color: Colors.white,
         shape: RoundedRectangleBorder(
@@ -502,63 +471,45 @@ class MyTheme {
   static ThemeData darkTheme = ThemeData(
     useMaterial3: false,
     brightness: Brightness.dark,
-    fontFamily: isWindows ? 'Segoe UI' : null,
-    hoverColor: Color(0xFF1D2A40),
-    scaffoldBackgroundColor: Color(0xFF0B1220),
-    dialogBackgroundColor: Color(0xFF111B2D),
-    canvasColor: Color(0xFF0B1220),
+    hoverColor: Color(0xFF40232A),
+    scaffoldBackgroundColor: Color(0xFF171216),
+    dialogBackgroundColor: Color(0xFF20161B),
     appBarTheme: AppBarTheme(
-      backgroundColor: Color(0xFF0B1220),
-      foregroundColor: Color(0xFFE8EEF8),
       shadowColor: Colors.transparent,
     ),
     dialogTheme: DialogTheme(
-      elevation: 12,
+      elevation: 15,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16.0),
+        borderRadius: BorderRadius.circular(18.0),
         side: BorderSide(
           width: 1,
-          color: Color(0xFF25334A),
+          color: Color(0xFF24252B),
         ),
       ),
     ),
     scrollbarTheme: scrollbarThemeDark,
     inputDecorationTheme: (isDesktop || isWebDesktop)
         ? InputDecorationTheme(
-            fillColor: Color(0xFF111B2D),
+            fillColor: Color(0xFF24252B),
             filled: true,
             isDense: true,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xFF25334A)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xFF25334A)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: accent, width: 1.5),
+              borderRadius: BorderRadius.circular(8),
             ),
           )
         : null,
     textTheme: const TextTheme(
-      titleLarge: TextStyle(
-          fontSize: 20, color: Color(0xFFE8EEF8), fontWeight: FontWeight.w600),
-      titleSmall: TextStyle(
-          fontSize: 14, color: Color(0xFFD2DCEC), fontWeight: FontWeight.w600),
-      bodySmall: TextStyle(fontSize: 12, color: Color(0xFF9AA9BE), height: 1.4),
-      bodyMedium:
-          TextStyle(fontSize: 14, color: Color(0xFFD2DCEC), height: 1.4),
+      titleLarge: TextStyle(fontSize: 19),
+      titleSmall: TextStyle(fontSize: 14),
+      bodySmall: TextStyle(fontSize: 12, height: 1.25),
+      bodyMedium: TextStyle(fontSize: 14, height: 1.25),
       labelLarge: TextStyle(
-        fontSize: 14.0,
-        fontWeight: FontWeight.w600,
-        color: Color(0xFF83A9FF),
+        fontSize: 16.0,
+        fontWeight: FontWeight.bold,
+        color: accent80,
       ),
     ),
-    cardColor: Color(0xFF111B2D),
+    cardColor: Color(0xFF281B20),
     visualDensity: VisualDensity.adaptivePlatformDensity,
     tabBarTheme: const TabBarTheme(
       labelColor: Colors.white70,
@@ -608,13 +559,10 @@ class MyTheme {
     menuBarTheme: MenuBarThemeData(
         style: MenuStyle(
             backgroundColor: MaterialStatePropertyAll(Color(0xFF121212)))),
-    dividerColor: Color(0xFF25334A),
-    colorScheme: const ColorScheme.dark(
-      primary: Color(0xFF7EA4FF),
-      secondary: Color(0xFF36B9C8),
-      background: Color(0xFF111B2D),
-      surface: Color(0xFF111B2D),
-      error: Color(0xFFFF7885),
+    colorScheme: ColorScheme.dark(
+      primary: accent,
+      secondary: accent,
+      background: Color(0xFF281B20),
     ),
     popupMenuTheme: PopupMenuThemeData(
         shape: RoundedRectangleBorder(
@@ -650,9 +598,6 @@ class MyTheme {
 
   static ThemeMode currentThemeMode() {
     final preference = getThemeModePreference();
-    if (bind.mainGetAppNameSync() == 'SBS Desk') {
-      return ThemeMode.dark;
-    }
     if (preference == ThemeMode.system) {
       if (WidgetsBinding.instance.platformDispatcher.platformBrightness ==
           Brightness.light) {
@@ -666,26 +611,11 @@ class MyTheme {
   }
 
   static ColorThemeExtension color(BuildContext context) {
-    return Theme.of(context).extension<ColorThemeExtension>() ??
-        (bind.mainGetAppNameSync() == 'SBS Desk'
-            ? const ColorThemeExtension(
-                border: Color(0xFFF39A9A),
-                border2: Color(0xFFF39A9A),
-                border3: Color(0xFFF39A9A),
-                highlight: Color(0xFFC62828),
-                drag_indicator: Color(0xFFFEFEFD),
-                shadow: Color(0xFFB71C1C),
-                errorBannerBg: Color(0xFFB71C1C),
-                me: Color(0xFFFEFEFD),
-                toastBg: Color(0xFFFEFEFD),
-                toastText: Color(0xFFC62828),
-                divider: Color(0xFFF39A9A),
-              )
-            : ColorThemeExtension.light);
+    return Theme.of(context).extension<ColorThemeExtension>()!;
   }
 
   static TabbarTheme tabbar(BuildContext context) {
-    return Theme.of(context).extension<TabbarTheme>() ?? TabbarTheme.light;
+    return Theme.of(context).extension<TabbarTheme>()!;
   }
 
   static ThemeMode themeModeFromString(String v) {
@@ -2432,40 +2362,35 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
         Future.delayed(Duration.zero, () {
           rustDeskWinManager.newFileTransfer(id!,
               loginMethod: loginMethod,
-              password: password,
-              forceRelay: forceRelay);
+              password: password, forceRelay: forceRelay);
         });
         break;
       case UriLinkType.viewCamera:
         Future.delayed(Duration.zero, () {
           rustDeskWinManager.newViewCamera(id!,
               loginMethod: loginMethod,
-              password: password,
-              forceRelay: forceRelay);
+              password: password, forceRelay: forceRelay);
         });
         break;
       case UriLinkType.portForward:
         Future.delayed(Duration.zero, () {
           rustDeskWinManager.newPortForward(id!, false,
               loginMethod: loginMethod,
-              password: password,
-              forceRelay: forceRelay);
+              password: password, forceRelay: forceRelay);
         });
         break;
       case UriLinkType.rdp:
         Future.delayed(Duration.zero, () {
           rustDeskWinManager.newPortForward(id!, true,
               loginMethod: loginMethod,
-              password: password,
-              forceRelay: forceRelay);
+              password: password, forceRelay: forceRelay);
         });
         break;
       case UriLinkType.terminal:
         Future.delayed(Duration.zero, () {
           rustDeskWinManager.newTerminal(id!,
               loginMethod: loginMethod,
-              password: password,
-              forceRelay: forceRelay);
+              password: password, forceRelay: forceRelay);
         });
         break;
     }
@@ -2582,28 +2507,20 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
     if (command == '--file-transfer') {
       connect(Get.context!, id,
           loginMethod: loginMethod,
-          isFileTransfer: true,
-          forceRelay: forceRelay,
-          password: password);
+          isFileTransfer: true, forceRelay: forceRelay, password: password);
     } else if (command == '--view-camera') {
       connect(Get.context!, id,
           loginMethod: loginMethod,
-          isViewCamera: true,
-          forceRelay: forceRelay,
-          password: password);
+          isViewCamera: true, forceRelay: forceRelay, password: password);
     } else if (command == '--terminal') {
       connect(Get.context!, id,
           loginMethod: loginMethod,
-          isTerminal: true,
-          forceRelay: forceRelay,
-          password: password);
+          isTerminal: true, forceRelay: forceRelay, password: password);
     } else if (command == '--terminal-admin') {
       setEnvTerminalAdmin();
       connect(Get.context!, id,
           loginMethod: loginMethod,
-          isTerminal: true,
-          forceRelay: forceRelay,
-          password: password);
+          isTerminal: true, forceRelay: forceRelay, password: password);
     } else {
       // Default to remote desktop for '--connect', '--play', or direct connection
       connect(Get.context!, id,
@@ -2694,13 +2611,6 @@ connect(BuildContext context, String id,
     bool? isSharedPassword,
     String loginMethod = ''}) async {
   if (id == '') return;
-  if (isDesktop &&
-      bind.mainGetAppNameSync() == 'SBS Desk' &&
-      loginMethod == 'request-approval') {
-    final reason = await showSbsRequestReasonDialog(context);
-    if (reason == null || !context.mounted) return;
-    loginMethod = sbsRequestApprovalLoginMethod(reason);
-  }
   if (!isDesktop || desktopType == DesktopType.main) {
     try {
       if (Get.isRegistered<IDTextEditingController>()) {
@@ -3233,9 +3143,7 @@ Widget futureBuilder(
 void onCopyFingerprint(String value) {
   if (value.isNotEmpty) {
     Clipboard.setData(ClipboardData(text: value));
-    if (bind.mainGetAppNameSync() != 'SBS Desk') {
-      showToast('$value\n${translate("Copied")}');
-    }
+    showToast('$value\n${translate("Copied")}');
   } else {
     showToast(translate("no fingerprints"));
   }
@@ -3244,9 +3152,7 @@ void onCopyFingerprint(String value) {
 void onCopyId(String value) {
   if (value.isNotEmpty) {
     Clipboard.setData(ClipboardData(text: value));
-    if (bind.mainGetAppNameSync() != 'SBS Desk') {
-      showToast('$value\n${translate("Copied")}');
-    }
+    showToast('$value\n${translate("Copied")}');
   } else {
     showToast(translate("Invalid ID"));
   }
@@ -3750,25 +3656,6 @@ Future<bool> setServerConfig(
       return false;
     }
   }
-  // A custom ID server authenticates itself with its Ed25519 public key.
-  // Saving a mistyped or truncated key used to succeed and only surface later
-  // as the generic "ID server unavailable" status.
-  if (config.idServer.isNotEmpty && errMsgs != null) {
-    if (config.key.isEmpty) {
-      errMsgs[3].value = 'Informe a chave pública do servidor';
-      return false;
-    }
-    try {
-      final decoded = base64Decode(base64.normalize(config.key));
-      if (decoded.length != 32) {
-        errMsgs[3].value = 'Chave pública do servidor inválida';
-        return false;
-      }
-    } catch (_) {
-      errMsgs[3].value = 'Chave pública do servidor inválida';
-      return false;
-    }
-  }
   // api
   if (config.apiServer.isNotEmpty && errMsgs != null) {
     if (!config.apiServer.startsWith('http://') &&
@@ -3972,51 +3859,9 @@ class _LogoState extends State<_Logo> {
 }
 
 // max 300 x 60
-Widget loadLogo() {
-  if (bind.mainGetAppNameSync() != 'SBS Desk') return const _Logo();
-  return Padding(
-    padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        SvgPicture.asset('assets/sbsdesk_icon.svg', width: 38, height: 38),
-        const SizedBox(width: 10),
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'SBS DESK',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.3,
-              ),
-            ),
-            Text(
-              'SUPORTE REMOTO',
-              style: TextStyle(
-                fontSize: 8,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 1.05,
-                color: Color(0xFF78869C),
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-}
+Widget loadLogo() => const _Logo();
 
 Widget loadIcon(double size) {
-  if (bind.mainGetAppNameSync() == 'SBS Desk') {
-    return SvgPicture.asset(
-      'assets/sbsdesk_icon.svg',
-      width: size,
-      height: size,
-    );
-  }
   return Image.asset('assets/icon.png',
       width: size,
       height: size,

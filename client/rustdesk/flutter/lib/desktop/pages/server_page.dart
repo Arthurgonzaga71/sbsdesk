@@ -4,11 +4,11 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:desktop_multi_window/desktop_multi_window.dart';
+import 'package:flutter_hbb/desktop/pages/sbs_chat_window.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/consts.dart';
-import 'package:flutter_hbb/desktop/models/sbs_view_only_permissions.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
-import 'package:flutter_hbb/desktop/widgets/sbs_design_system.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/cm_file_model.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
@@ -68,9 +68,7 @@ class _DesktopServerPageState extends State<DesktopServerPage>
     // Other platforms keep the old behaviour exactly: the ambiguity this guards against is a
     // Linux session logout, which closes every window in the session.
     final byOperator = _cmClosedByOperator || !isLinux;
-    Future.wait(
-            [gFFI.serverModel.closeAll(byOperator: byOperator), gFFI.close()])
-        .then((_) {
+    Future.wait([gFFI.serverModel.closeAll(byOperator: byOperator), gFFI.close()]).then((_) {
       if (isMacOS) {
         RdPlatformChannel.instance.terminate();
       } else {
@@ -98,40 +96,18 @@ class _DesktopServerPageState extends State<DesktopServerPage>
       child: Consumer<ServerModel>(
         builder: (context, serverModel, child) {
           final body = Scaffold(
-            backgroundColor: bind.mainGetAppNameSync() == 'SBS Desk'
-                ? SbsPalette.background
-                : Theme.of(context).colorScheme.background,
+            backgroundColor: Theme.of(context).colorScheme.background,
             body: ConnectionManager(),
           );
-          final appBody = bind.mainGetAppNameSync() == 'SBS Desk'
-              ? Theme(
-                  data: Theme.of(context).copyWith(
-                    brightness: Brightness.dark,
-                    colorScheme: Theme.of(context).colorScheme.copyWith(
-                          brightness: Brightness.dark,
-                          primary: SbsPalette.primary,
-                          secondary: SbsPalette.accent,
-                          surface: SbsPalette.surface,
-                          background: SbsPalette.background,
-                          error: SbsPalette.error,
-                        ),
-                    scaffoldBackgroundColor: SbsPalette.background,
-                    dividerColor: SbsPalette.outline,
-                  ),
-                  child: body,
-                )
-              : body;
           return isLinux
-              ? buildVirtualWindowFrame(context, appBody)
+              ? buildVirtualWindowFrame(context, body)
               : workaroundWindowBorder(
                   context,
                   Container(
                     decoration: BoxDecoration(
-                        border: Border.all(
-                            color: bind.mainGetAppNameSync() == 'SBS Desk'
-                                ? SbsPalette.outline
-                                : MyTheme.color(context).border!)),
-                    child: appBody,
+                        border:
+                            Border.all(color: MyTheme.color(context).border!)),
+                    child: body,
                   ));
         },
       ),
@@ -188,6 +164,7 @@ class ConnectionManagerState extends State<ConnectionManager>
   @override
   void initState() {
     gFFI.serverModel.updateClientState();
+    if (isWindows) DesktopMultiWindow.setMethodHandler(SbsChatWindowBridge.handle);
     WidgetsBinding.instance.addObserver(this);
     super.initState();
   }
@@ -278,8 +255,7 @@ class ConnectionManagerState extends State<ConnectionManager>
                                     : buildRemoteBlock(
                                         child: buildSidePage(),
                                         block: _sidePageBlock,
-                                        mask: bind.mainGetAppNameSync() !=
-                                            'SBS Desk'),
+                                        mask: true),
                               )),
                     SizedBox(
                         width: realClosedWidth,
@@ -394,6 +370,25 @@ Widget buildConnectionCard(Client client) {
       crossAxisAlignment: CrossAxisAlignment.start,
       key: ValueKey(client.id),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(5, 4, 5, 0),
+          child: Row(children: [
+            Icon(
+              client.disconnected ? Icons.link_off_rounded : client.authorized
+                  ? Icons.shield_outlined : Icons.notifications_active_outlined,
+              size: 18,
+              color: MyTheme.accent,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(
+              client.disconnected ? translate('Disconnected') : client.authorized
+                  ? translate('Connected') : translate('Request access to your device'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            )),
+          ]),
+        ),
         _CmHeader(client: client),
         client.type_() == ClientType.file ||
                 client.type_() == ClientType.portForward ||
@@ -419,7 +414,7 @@ class _AppIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 4.0),
-      child: const SbsBrandLogo(width: 38, height: 30),
+      child: loadIcon(30),
     );
   }
 }
@@ -482,21 +477,19 @@ class _CmHeaderState extends State<_CmHeader>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
-    final headerColors = isSbsDesk
-        ? [SbsPalette.surface, SbsPalette.card]
-        : [const Color(0xff10264B), const Color(0xff2D68F5)];
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10.0),
         gradient: LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: headerColors,
+          colors: [
+            Color(0xffed5262),
+            Color(0xffc71f34),
+          ],
         ),
-        border: isSbsDesk ? Border.all(color: SbsPalette.outline) : null,
       ),
-      margin: EdgeInsets.symmetric(horizontal: 5.0, vertical: 10.0),
+      margin: EdgeInsets.symmetric(horizontal: 5.0, vertical: 6.0),
       padding: EdgeInsets.only(
         top: 10.0,
         bottom: 10.0,
@@ -512,165 +505,54 @@ class _CmHeaderState extends State<_CmHeader>
               mainAxisAlignment: MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    if (isSbsDesk)
-                      const SbsBrandLogo(width: 20, height: 16)
-                    else
-                      loadIcon(14),
-                    const SizedBox(width: 5),
-                    Text(
-                      isSbsDesk
-                          ? client.authorized
-                              ? 'SESSÃO REMOTA SBS DESK'
-                              : 'SOLICITAÇÃO DE ACESSO'
-                          : 'SBS DESK / PEDIDO DE ACESSO',
-                      style: TextStyle(
-                        color: isSbsDesk ? SbsPalette.accent : Colors.white70,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.0,
-                      ),
-                    ),
-                  ],
-                ).marginOnly(bottom: 4),
-                if (isSbsDesk && !client.authorized)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 4),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: SbsPalette.warning.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                          color: SbsPalette.warning.withOpacity(0.4)),
-                    ),
-                    child: const Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.gpp_maybe_rounded,
-                            size: 13, color: SbsPalette.warning),
-                        SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            'Dados informados pelo solicitante; identidade não verificada.',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: SbsPalette.warning,
-                              fontSize: 8,
-                              height: 1.1,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                FittedBox(
-                    child: Text(
-                  client.name,
+                Text(
+                  client.name.isNotEmpty ? client.name : client.peerId,
                   style: TextStyle(
-                    color: isSbsDesk ? SbsPalette.text : Colors.white,
+                    color: Colors.white,
                     fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                    overflow: TextOverflow.ellipsis,
+                    fontSize: 17,
                   ),
                   maxLines: 1,
-                )),
-                FittedBox(
-                  child: Text(
-                    "(${client.peerId})",
-                    style: TextStyle(
-                        color: isSbsDesk ? SbsPalette.text : Colors.white,
-                        fontSize: 14),
-                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
-                if (isSbsDesk && !client.authorized)
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(top: 5, bottom: 3),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: SbsPalette.surface,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: SbsPalette.outline),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'MOTIVO INFORMADO',
-                          style: TextStyle(
-                            color: SbsPalette.accent,
-                            fontSize: 8,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          client.requestReason.trim().isEmpty
-                              ? 'Motivo não informado pelo solicitante.'
-                              : client.requestReason.trim(),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: SbsPalette.text,
-                            fontSize: 9,
-                            height: 1.15,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                Text(
+                    "(${client.peerId})",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Colors.white, fontSize: 13),
+                ),
                 if (client.type_() == ClientType.terminal)
                   FittedBox(
                     child: Text(
                       translate("Terminal"),
-                      style: TextStyle(
-                          color: isSbsDesk
-                              ? SbsPalette.secondaryText
-                              : Colors.white70,
-                          fontSize: 12),
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                   ),
                 if (client.type_() == ClientType.file)
                   FittedBox(
                     child: Text(
                       translate("Transfer file"),
-                      style: TextStyle(
-                          color: isSbsDesk
-                              ? SbsPalette.secondaryText
-                              : Colors.white70,
-                          fontSize: 12),
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                   ),
                 if (client.type_() == ClientType.camera)
                   FittedBox(
                     child: Text(
                       translate("View camera"),
-                      style: TextStyle(
-                          color: isSbsDesk
-                              ? SbsPalette.secondaryText
-                              : Colors.white70,
-                          fontSize: 12),
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                   ),
                 if (client.portForward.isNotEmpty)
                   FittedBox(
                     child: Text(
                       "Port Forward: ${client.portForward}",
-                      style: TextStyle(
-                          color: isSbsDesk
-                              ? SbsPalette.secondaryText
-                              : Colors.white70,
-                          fontSize: 12),
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                   ),
-                SizedBox(height: 10.0),
-                FittedBox(
-                    child: Row(
+                SizedBox(height: 6.0),
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       client.authorized
@@ -678,22 +560,19 @@ class _CmHeaderState extends State<_CmHeader>
                               ? translate("Disconnected")
                               : translate("Connected")
                           : "${translate("Request access to your device")}...",
-                      style: TextStyle(
-                          color: isSbsDesk ? SbsPalette.text : Colors.white),
-                    ).marginOnly(right: 8.0),
+                      style: TextStyle(color: Colors.white),
+                    ),
                     if (client.authorized)
                       Obx(
                         () => Text(
                           formatDurationToTime(
                             Duration(seconds: _time.value),
                           ),
-                          style: TextStyle(
-                              color:
-                                  isSbsDesk ? SbsPalette.text : Colors.white),
+                          style: TextStyle(color: Colors.white),
                         ),
                       )
                   ],
-                ))
+                )
               ],
             ),
           ),
@@ -706,6 +585,9 @@ class _CmHeaderState extends State<_CmHeader>
               onPressed: () => checkClickTime(client.id, () {
                 if (client.type_() == ClientType.file) {
                   gFFI.chatModel.toggleCMFilePage();
+                } else if (isWindows && client.authorized && !client.disconnected) {
+                  SbsChatWindowBridge.open(gFFI.chatModel, MessageKey(client.peerId, client.id),
+                    parentWindowId: 0, activate: true);
                 } else {
                   gFFI.chatModel
                       .toggleCMChatPage(MessageKey(client.peerId, client.id));
@@ -767,73 +649,17 @@ class _PrivilegeBoard extends StatefulWidget {
 
 class _PrivilegeBoardState extends State<_PrivilegeBoard> {
   late final client = widget.client;
-
-  void _selectViewOnly() {
-    final currentPermissions = {
-      'keyboard': client.keyboard,
-      'clipboard': client.clipboard,
-      'audio': client.audio,
-      'file': client.file,
-      'restart': client.restart,
-      'recording': client.recording,
-      'block_input': client.blockInput,
-      'privacy_mode': client.privacyMode,
-    };
-    final permissionsToDisable = sbsViewOnlyPermissionsToDisable(
-      cameraSession: client.type_() == ClientType.camera,
-      windows: isWindows,
-      privacyModeSupported: bind.mainSupportedPrivacyModeImpls() != '[]',
-      enabledPermissions: currentPermissions,
-    );
-
-    for (final permission in permissionsToDisable) {
-      bind.cmSwitchPermission(
-        connId: client.id,
-        name: permission,
-        enabled: false,
-      );
-    }
-    setState(() {
-      if (client.type_() == ClientType.camera) {
-        client.audio = false;
-        client.recording = false;
-      } else {
-        client.keyboard = false;
-        client.clipboard = false;
-        client.audio = false;
-        client.file = false;
-        client.restart = false;
-        client.recording = false;
-        if (isWindows) client.blockInput = false;
-        if (bind.mainSupportedPrivacyModeImpls() != '[]') {
-          client.privacyMode = false;
-        }
-      }
-    });
-  }
-
   Widget buildPermissionIcon(bool enabled, IconData iconData,
       Function(bool)? onTap, String tooltipText,
       {required bool canModify}) {
-    final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
     return Tooltip(
-      message: "$tooltipText: ${enabled ? "ON" : "OFF"}",
+      message: "$tooltipText: ${translate(enabled ? 'On' : 'Off')}",
       waitDuration: Duration.zero,
       child: Container(
         decoration: BoxDecoration(
           color: enabled
-              ? (isSbsDesk
-                  ? (canModify
-                      ? SbsPalette.primary
-                      : SbsPalette.primary.withOpacity(0.6))
-                  : (canModify
-                      ? MyTheme.accent
-                      : MyTheme.accent.withOpacity(0.6)))
-              : (isSbsDesk ? SbsPalette.surface : Colors.grey[700]),
-          border: isSbsDesk
-              ? Border.all(
-                  color: enabled ? SbsPalette.primary : SbsPalette.outline)
-              : null,
+              ? (canModify ? MyTheme.accent : MyTheme.accent.withOpacity(0.6))
+              : Colors.grey[700],
           borderRadius: BorderRadius.circular(10.0),
         ),
         padding: EdgeInsets.all(8.0),
@@ -851,20 +677,6 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                   color: Colors.white,
                 ),
               ),
-              if (isSbsDesk) ...[
-                const SizedBox(height: 3),
-                Text(
-                  tooltipText,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: SbsPalette.text,
-                    fontSize: 8,
-                    height: 1.1,
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -874,73 +686,39 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
 
   @override
   Widget build(BuildContext context) {
-    final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
-    final crossAxisCount = isSbsDesk ? 3 : 4;
+    final crossAxisCount = 4;
     final spacing = 10.0;
     final canModifyPermission =
         bind.mainGetBuildinOption(key: kOptionEnablePermChangeInAcceptWindow) !=
             'N';
     return Container(
       width: double.infinity,
-      height: isSbsDesk ? (client.authorized ? 254.0 : 220.0) : 160.0,
+      height: 160.0,
       margin: EdgeInsets.all(5.0),
       padding: EdgeInsets.all(5.0),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10.0),
-        color: isSbsDesk
-            ? SbsPalette.card
-            : Theme.of(context).colorScheme.background,
-        border: isSbsDesk ? Border.all(color: SbsPalette.outline) : null,
+        color: Theme.of(context).colorScheme.background,
         boxShadow: [
-          if (!isSbsDesk)
-            BoxShadow(
-              color: Colors.black.withOpacity(0.2),
-              spreadRadius: 1,
-              blurRadius: 1,
-              offset: Offset(0, 1.5),
-            ),
+          BoxShadow(
+            color: Colors.black.withOpacity(0.2),
+            spreadRadius: 1,
+            blurRadius: 1,
+            offset: Offset(0, 1.5),
+          ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (isSbsDesk && !client.authorized)
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 5),
-              child: Row(children: [
-                const Expanded(
-                  child: Text(
-                    'Permissões solicitadas',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: canModifyPermission
-                      ? () => checkClickTime(client.id, _selectViewOnly)
-                      : null,
-                  icon: const Icon(Icons.visibility_outlined, size: 14),
-                  label: const Text('Somente visualizar'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: SbsPalette.accent,
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 7),
-                    textStyle: const TextStyle(fontSize: 10),
-                  ),
-                ),
-              ]),
-            )
-          else
-            Text(
-              translate("Permissions"),
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
-            ).marginOnly(left: 4.0, bottom: 8.0),
+          Text(
+            translate("Permissions"),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            textAlign: TextAlign.center,
+          ).marginOnly(left: 4.0, bottom: 8.0),
           Expanded(
             child: GridView.count(
               crossAxisCount: crossAxisCount,
-              childAspectRatio: isSbsDesk ? 1.25 : 1,
               padding: EdgeInsets.symmetric(horizontal: spacing),
               mainAxisSpacing: spacing,
               crossAxisSpacing: spacing,
@@ -1318,9 +1096,6 @@ class _CmControlPanel extends StatelessWidget {
   buildUnAuthorized(BuildContext context) {
     final bool canElevate = bind.cmCanElevate();
     final model = Provider.of<ServerModel>(context);
-    final acceptColor = bind.mainGetAppNameSync() == 'SBS Desk'
-        ? SbsPalette.primary
-        : MyTheme.accent;
     final showElevation = canElevate &&
         model.showElevation &&
         client.type_() == ClientType.remote &&
@@ -1356,7 +1131,7 @@ class _CmControlPanel extends StatelessWidget {
                   children: [
                     buildButton(
                       context,
-                      color: acceptColor,
+                      color: MyTheme.accent,
                       onClick: () {
                         handleAccept(context);
                         windowManager.minimize();
@@ -1373,7 +1148,7 @@ class _CmControlPanel extends StatelessWidget {
                 color: Colors.transparent,
                 border: Border.all(color: Colors.grey),
                 onClick: handleDisconnect,
-                text: 'Decline',
+                text: 'Cancel',
                 textColor: null,
               ),
             ),
@@ -1393,43 +1168,27 @@ class _CmControlPanel extends StatelessWidget {
       String? tooltip,
       GestureTapDownCallback? onTapDown}) {
     assert(!(onClick == null && onTapDown == null));
-    final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
-    final buttonColor =
-        !isSbsDesk || color == null || color == Colors.transparent
-            ? color
-            : color == Colors.red || color == Colors.redAccent
-                ? SbsPalette.error
-                : (color == Colors.green || color == Colors.green[700])
-                    ? SbsPalette.success
-                    : SbsPalette.primary;
-    final buttonBorder = !isSbsDesk
-        ? border
-        : color == Colors.transparent
-            ? Border.all(color: SbsPalette.outline)
-            : border;
-    final resolvedTextColor =
-        isSbsDesk && color == Colors.transparent ? SbsPalette.text : textColor;
     Widget textWidget;
     if (icon != null) {
       textWidget = Text(
         translate(text),
-        style: TextStyle(color: resolvedTextColor),
+        style: TextStyle(color: textColor),
         textAlign: TextAlign.center,
       );
     } else {
       textWidget = Expanded(
         child: Text(
           translate(text),
-          style: TextStyle(color: resolvedTextColor),
+          style: TextStyle(color: textColor),
           textAlign: TextAlign.center,
         ),
       );
     }
     final borderRadius = BorderRadius.circular(10.0);
     final btn = Container(
-      height: 40,
+      height: 36,
       decoration: BoxDecoration(
-          color: buttonColor, borderRadius: borderRadius, border: buttonBorder),
+          color: color, borderRadius: borderRadius, border: border),
       child: InkWell(
         borderRadius: borderRadius,
         onTap: () {

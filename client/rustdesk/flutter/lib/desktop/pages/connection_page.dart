@@ -13,7 +13,6 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
-import 'package:flutter_hbb/desktop/widgets/sbs_design_system.dart';
 
 import '../../common.dart';
 import '../../common/formatter/id_formatter.dart';
@@ -67,9 +66,6 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
   @override
   Widget build(BuildContext context) {
     final isIncomingOnly = bind.isIncomingOnly();
-    if (bind.mainGetAppNameSync() == 'SBS Desk') {
-      return _buildSbsStatus();
-    }
     startServiceWidget() => Offstage(
           offstage: !_svcStopped.value,
           child: InkWell(
@@ -84,10 +80,9 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
 
     setupServerWidget() => Flexible(
           child: Offstage(
-            offstage: bind.mainGetAppNameSync() == 'SBS Desk' ||
-                !(!_svcStopped.value &&
-                    stateGlobal.svcStatus.value == SvcStatus.ready &&
-                    _svcIsUsingPublicServer.value),
+            offstage: !(!_svcStopped.value &&
+                stateGlobal.svcStatus.value == SvcStatus.ready &&
+                _svcIsUsingPublicServer.value),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -158,45 +153,6 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
     ).paddingOnly(right: isIncomingOnly ? 8 : 0);
   }
 
-  Widget _buildSbsStatus() {
-    return Obx(() {
-      final stopped = _svcStopped.value;
-      final status = stateGlobal.svcStatus.value;
-      final ready = !stopped && status == SvcStatus.ready;
-      final connecting = !stopped && status == SvcStatus.connecting;
-      final label = stopped
-          ? 'Acesso recebido desativado'
-          : ready
-              ? 'Acesso recebido disponível'
-              : connecting
-                  ? 'Iniciando acesso recebido'
-                  : 'Acesso recebido indisponível';
-      final color = stopped || !ready && !connecting
-          ? SbsPalette.error
-          : ready
-              ? SbsPalette.success
-              : SbsPalette.warning;
-      return Row(
-        children: [
-          SbsStatusPill(label: label, color: color),
-          const Spacer(),
-          if (stopped)
-            TextButton.icon(
-              onPressed: () => start_service(true),
-              icon: const Icon(Icons.play_arrow_rounded, size: 17),
-              label: const Text('Iniciar serviço'),
-            ),
-          if (connecting)
-            const SizedBox(
-              width: 15,
-              height: 15,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-        ],
-      ).paddingOnly(right: 8);
-    });
-  }
-
   _buildConnStatusMsg() {
     widget.onSvcStatusChanged?.call();
     return Text(
@@ -233,9 +189,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
 
 /// Connection page for connecting to a remote peer.
 class ConnectionPage extends StatefulWidget {
-  const ConnectionPage({Key? key, this.sbsCompact = false}) : super(key: key);
-
-  final bool sbsCompact;
+  const ConnectionPage({Key? key}) : super(key: key);
 
   @override
   State<ConnectionPage> createState() => _ConnectionPageState();
@@ -350,29 +304,49 @@ class _ConnectionPageState extends State<ConnectionPage>
   @override
   Widget build(BuildContext context) {
     final isOutgoingOnly = bind.isOutgoingOnly();
-    if (widget.sbsCompact) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildRemoteIDTextField(context),
-          const SizedBox(height: 6),
-          OnlineStatusWidget(),
-        ],
-      );
-    }
     return Column(
       children: [
         Expanded(
             child: Column(
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 20, 20, 0),
+              child: Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: MyTheme.accent.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.desktop_windows_rounded,
+                      color: MyTheme.accent, size: 24),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Central de acesso',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 3),
+                    Text('Conecte-se e acompanhe seus dispositivos',
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ],
+                )),
+              ]),
+            ),
             Row(
               children: [
                 Flexible(child: _buildRemoteIDTextField(context)),
               ],
-            ).marginOnly(top: 22),
-            SizedBox(height: 12),
-            Divider().paddingOnly(right: 12),
+            ).marginOnly(top: 20),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(12, 18, 12, 8),
+              child: Align(alignment: Alignment.centerLeft,
+                child: Text('DISPOSITIVOS', style: TextStyle(
+                  fontSize: 11, fontWeight: FontWeight.bold,
+                  letterSpacing: 1.1, color: MyTheme.accent))),
+            ),
             Expanded(child: PeerTabPage()),
           ],
         ).paddingOnly(left: 12.0)),
@@ -388,11 +362,9 @@ class _ConnectionPageState extends State<ConnectionPage>
       {bool isFileTransfer = false,
       bool isViewCamera = false,
       bool isTerminal = false,
-      bool isTcpTunneling = false,
-      String loginMethod = ''}) {
+      bool isTcpTunneling = false}) {
     var id = _idController.id;
     connect(context, id,
-        loginMethod: loginMethod,
         isFileTransfer: isFileTransfer,
         isViewCamera: isViewCamera,
         isTerminal: isTerminal,
@@ -435,45 +407,25 @@ class _ConnectionPageState extends State<ConnectionPage>
   /// UI for the remote ID TextField.
   /// Search for a peer.
   Widget _buildRemoteIDTextField(BuildContext context) {
-    final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
-    final isCompactSbsDesk = widget.sbsCompact && isSbsDesk;
     var w = Container(
-      width: widget.sbsCompact ? double.infinity : 320 + 20 * 2,
-      padding: widget.sbsCompact
-          ? const EdgeInsets.fromLTRB(16, 16, 16, 14)
-          : const EdgeInsets.fromLTRB(20, 24, 20, 22),
+      width: 420,
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
       decoration: BoxDecoration(
-        color: isSbsDesk ? SbsPalette.card : Theme.of(context).cardColor,
-        borderRadius: BorderRadius.all(Radius.circular(isSbsDesk ? 14 : 16)),
-        border: Border.all(
-            color: isSbsDesk
-                ? SbsPalette.outline
-                : Theme.of(context).dividerColor),
-        boxShadow: [
-          if (!isSbsDesk)
-            BoxShadow(
-              color: Colors.black.withOpacity(0.035),
-              blurRadius: 22,
-              offset: const Offset(0, 8),
-            ),
-        ],
-      ),
+          color: Theme.of(context).brightness == Brightness.dark
+              ? const Color(0xFF241A1F)
+              : const Color(0xFFFFF7F7),
+          borderRadius: const BorderRadius.all(Radius.circular(18)),
+          border: Border.all(color: MyTheme.accent.withOpacity(0.45))),
       child: Ink(
         child: Column(
           children: [
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text('SBS DESK  /  ACESSO REMOTO',
+                  style: TextStyle(color: MyTheme.accent, fontSize: 11,
+                      fontWeight: FontWeight.bold, letterSpacing: 1.1)),
+            ).marginOnly(bottom: 12),
             getConnectionPageTitle(context, false).marginOnly(bottom: 15),
-            if (isCompactSbsDesk)
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'ID do computador remoto',
-                  style: TextStyle(
-                    color: SbsPalette.text,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ).marginOnly(bottom: 7),
             Row(
               children: [
                 Expanded(
@@ -540,46 +492,22 @@ class _ConnectionPageState extends State<ConnectionPage>
                           enableSuggestions: false,
                           keyboardType: TextInputType.visiblePassword,
                           focusNode: fieldFocusNode,
-                          style: TextStyle(
-                            fontFamily: isWindows ? 'Segoe UI' : 'WorkSans',
-                            color: isSbsDesk ? SbsPalette.text : null,
-                            fontSize: isCompactSbsDesk ? 20 : 22,
-                            fontWeight: FontWeight.w600,
+                          style: const TextStyle(
+                            fontFamily: 'WorkSans',
+                            fontSize: 22,
                             height: 1.4,
                           ),
                           maxLines: 1,
-                          cursorColor: isSbsDesk
-                              ? SbsPalette.accent
-                              : Theme.of(context).textTheme.titleLarge?.color,
+                          cursorColor:
+                              Theme.of(context).textTheme.titleLarge?.color,
                           decoration: InputDecoration(
-                              filled: isCompactSbsDesk,
-                              fillColor:
-                                  isCompactSbsDesk ? SbsPalette.surface : null,
+                              filled: false,
                               counterText: '',
                               hintText: _idInputFocused.value
                                   ? null
                                   : translate('Enter Remote ID'),
-                              contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: isCompactSbsDesk ? 12 : 13),
-                              enabledBorder: isCompactSbsDesk
-                                  ? OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                      borderSide: const BorderSide(
-                                          color: SbsPalette.outline),
-                                    )
-                                  : null,
-                              focusedBorder: isCompactSbsDesk
-                                  ? OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                      borderSide: const BorderSide(
-                                          color: SbsPalette.accent, width: 1.4),
-                                    )
-                                  : null,
-                              hintStyle: TextStyle(
-                                color:
-                                    isSbsDesk ? SbsPalette.secondaryText : null,
-                              )),
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 15, vertical: 13)),
                           controller: fieldTextEditingController,
                           inputFormatters: [IDTextInputFormatter()],
                           onChanged: (v) {
@@ -662,162 +590,109 @@ class _ConnectionPageState extends State<ConnectionPage>
             ),
             Padding(
               padding: const EdgeInsets.only(top: 13.0),
-              child: Row(
-                mainAxisAlignment: isCompactSbsDesk
-                    ? MainAxisAlignment.start
-                    : MainAxisAlignment.end,
-                children: [
-                  if (isCompactSbsDesk)
-                    Expanded(
-                      child: SizedBox(
-                        height: 44,
-                        child: ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: _idController,
-                          builder: (context, value, _) {
-                            final canConnect = trimID(value.text).isNotEmpty;
-                            return ElevatedButton.icon(
-                              onPressed: canConnect
-                                  ? () => onConnect(
-                                      loginMethod:
-                                          isSbsDesk ? 'request-approval' : '')
-                                  : null,
-                              icon: const Icon(Icons.link_rounded, size: 18),
-                              label: Text(isSbsDesk
-                                  ? 'Solicitar acesso'
-                                  : translate('Connect')),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: SbsPalette.card,
-                                foregroundColor: SbsPalette.text,
-                                disabledBackgroundColor: SbsPalette.card,
-                                disabledForegroundColor:
-                                    SbsPalette.secondaryText,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    )
-                  else
-                    SizedBox(
-                      height: 28,
-                      child: ElevatedButton(
-                        onPressed: isSbsDesk
-                            ? () => onConnect(loginMethod: 'request-approval')
-                            : onConnect,
-                        child: Text(isSbsDesk
-                            ? 'Solicitar acesso'
-                            : translate('Connect')),
-                      ),
-                    ),
-                  const SizedBox(width: 8),
-                  Container(
-                    height: isCompactSbsDesk ? 44.0 : 28.0,
-                    width: isCompactSbsDesk ? 44.0 : 28.0,
-                    decoration: BoxDecoration(
-                      color: isSbsDesk ? SbsPalette.surface : null,
-                      border: Border.all(
-                          color: isSbsDesk
-                              ? SbsPalette.outline
-                              : Theme.of(context).dividerColor),
-                      borderRadius: BorderRadius.circular(isSbsDesk ? 9 : 8),
-                    ),
-                    child: Center(
-                      child: StatefulBuilder(
-                        builder: (context, setState) {
-                          var offset = Offset(0, 0);
-                          return Obx(() => InkWell(
-                                child: _menuOpen.value
-                                    ? Transform.rotate(
-                                        angle: pi,
-                                        child: Icon(IconFont.more,
-                                            size: isCompactSbsDesk ? 18 : 14,
-                                            color: isSbsDesk
-                                                ? SbsPalette.text
-                                                : null),
-                                      )
-                                    : Icon(IconFont.more,
-                                        size: isCompactSbsDesk ? 18 : 14,
-                                        color:
-                                            isSbsDesk ? SbsPalette.text : null),
-                                onTapDown: (e) {
-                                  offset = e.globalPosition;
-                                },
-                                onTap: () async {
-                                  _menuOpen.value = true;
-                                  final x = offset.dx;
-                                  final y = offset.dy;
-                                  await mod_menu
-                                      .showMenu(
-                                    context: context,
-                                    position: RelativeRect.fromLTRB(x, y, x, y),
-                                    items: [
+              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                SizedBox(
+                  height: 28.0,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      onConnect();
+                    },
+                    child: Text(translate("Connect")),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  height: 28.0,
+                  width: 28.0,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Theme.of(context).dividerColor),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Center(
+                    child: StatefulBuilder(
+                      builder: (context, setState) {
+                        var offset = Offset(0, 0);
+                        return Obx(() => InkWell(
+                              child: _menuOpen.value
+                                  ? Transform.rotate(
+                                      angle: pi,
+                                      child: Icon(IconFont.more, size: 14),
+                                    )
+                                  : Icon(IconFont.more, size: 14),
+                              onTapDown: (e) {
+                                offset = e.globalPosition;
+                              },
+                              onTap: () async {
+                                _menuOpen.value = true;
+                                final x = offset.dx;
+                                final y = offset.dy;
+                                await mod_menu
+                                    .showMenu(
+                                  context: context,
+                                  position: RelativeRect.fromLTRB(x, y, x, y),
+                                  items: [
+                                    (
+                                      'Transfer file',
+                                      () => onConnect(isFileTransfer: true)
+                                    ),
+                                    (
+                                      'View camera',
+                                      () => onConnect(isViewCamera: true)
+                                    ),
+                                    (
+                                      '${translate('Terminal')} (beta)',
+                                      () => onConnect(isTerminal: true)
+                                    ),
+                                    // `connect` routes this through the
+                                    // desktop path only; the peer card gates
+                                    // it the same way.
+                                    if (isDesktop)
                                       (
-                                        'Transfer file',
-                                        () => onConnect(isFileTransfer: true)
+                                        'TCP tunneling',
+                                        () => onConnect(isTcpTunneling: true)
                                       ),
-                                      (
-                                        'View camera',
-                                        () => onConnect(isViewCamera: true)
-                                      ),
-                                      (
-                                        '${translate('Terminal')} (beta)',
-                                        () => onConnect(isTerminal: true)
-                                      ),
-                                      // `connect` routes this through the
-                                      // desktop path only; the peer card gates
-                                      // it the same way.
-                                      if (isDesktop)
-                                        (
-                                          'TCP tunneling',
-                                          () => onConnect(isTcpTunneling: true)
-                                        ),
-                                    ]
-                                        .map<MenuEntryBase<String>>((e) =>
-                                            MenuEntryButton<String>(
-                                              childBuilder:
-                                                  (TextStyle? style) => Text(
-                                                translate(e.$1),
-                                                style: style,
-                                              ),
-                                              proc: () => e.$2(),
-                                              padding: EdgeInsets.symmetric(
-                                                  horizontal:
-                                                      kDesktopMenuPadding.left),
-                                              dismissOnClicked: true,
-                                            ))
-                                        .followedBy([
-                                          MenuEntryDivider<String>(),
-                                          _requestApprovalMenu(context),
-                                        ])
-                                        .map((e) => e.build(
-                                            context,
-                                            const MenuConfig(
-                                                commonColor:
-                                                    CustomPopupMenuTheme
-                                                        .commonColor,
-                                                height:
-                                                    CustomPopupMenuTheme.height,
-                                                dividerHeight:
-                                                    CustomPopupMenuTheme
-                                                        .dividerHeight)))
-                                        .expand((i) => i)
-                                        .toList(),
-                                    elevation: 8,
-                                  )
-                                      .then((_) {
-                                    _menuOpen.value = false;
-                                  });
-                                },
-                              ));
-                        },
-                      ),
+                                  ]
+                                      .map<MenuEntryBase<String>>(
+                                          (e) => MenuEntryButton<String>(
+                                            childBuilder: (TextStyle? style) =>
+                                                Text(
+                                              translate(e.$1),
+                                              style: style,
+                                            ),
+                                            proc: () => e.$2(),
+                                            padding: EdgeInsets.symmetric(
+                                                horizontal:
+                                                    kDesktopMenuPadding.left),
+                                            dismissOnClicked: true,
+                                          ))
+                                      .followedBy([
+                                        MenuEntryDivider<String>(),
+                                        _requestApprovalMenu(context),
+                                      ])
+                                      .map((e) => e.build(
+                                          context,
+                                          const MenuConfig(
+                                              commonColor: CustomPopupMenuTheme
+                                                  .commonColor,
+                                              height:
+                                                  CustomPopupMenuTheme.height,
+                                              dividerHeight:
+                                                  CustomPopupMenuTheme
+                                                      .dividerHeight)))
+                                      .expand((i) => i)
+                                      .toList(),
+                                  elevation: 8,
+                                )
+                                    .then((_) {
+                                  _menuOpen.value = false;
+                                });
+                              },
+                            ));
+                      },
                     ),
                   ),
-                ],
-              ),
+                ),
+              ]),
             ),
           ],
         ),

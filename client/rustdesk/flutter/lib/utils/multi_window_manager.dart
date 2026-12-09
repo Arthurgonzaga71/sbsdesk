@@ -49,37 +49,6 @@ class MultiWindowCallResult {
   MultiWindowCallResult(this.windowId, this.result);
 }
 
-class RemoteSessionInfo {
-  final int windowId;
-  final String peerId;
-  final String sessionId;
-
-  const RemoteSessionInfo({
-    required this.windowId,
-    required this.peerId,
-    required this.sessionId,
-  });
-
-  String get key => '$windowId:$sessionId';
-
-  static List<RemoteSessionInfo> parse(int windowId, String? response) {
-    if (response == null || response.isEmpty) return const [];
-    return response
-        .split(';')
-        .map((entry) => entry.split(','))
-        .where((parts) =>
-            parts.length == 2 &&
-            parts[0].trim().isNotEmpty &&
-            parts[1].trim().isNotEmpty)
-        .map((parts) => RemoteSessionInfo(
-              windowId: windowId,
-              peerId: parts[0].trim(),
-              sessionId: parts[1].trim(),
-            ))
-        .toList();
-  }
-}
-
 /// Window Manager
 /// mainly use it in `Main Window`
 /// use it in sub window is not recommended
@@ -519,8 +488,7 @@ class RustDeskMultiWindowManager {
     }
     for (int i = 0; i < windows.length; i++) {
       final wId = windows[i];
-      final shouldSavePos =
-          type != WindowType.Terminal || i == windows.length - 1;
+      final shouldSavePos = type != WindowType.Terminal || i == windows.length - 1;
       if (shouldSavePos) {
         debugPrint("closing multi window, type: ${type.toString()} id: $wId");
         try {
@@ -551,33 +519,6 @@ class RustDeskMultiWindowManager {
       } else {
         rethrow;
       }
-    }
-  }
-
-  Future<List<RemoteSessionInfo>> getOpenRemoteSessions() async {
-    final sessions = <RemoteSessionInfo>[];
-    for (final windowId in List<int>.from(_remoteDesktopWindows)) {
-      try {
-        final response = await DesktopMultiWindow.invokeMethod(
-            windowId, kWindowEventGetSessionIdList, null);
-        sessions.addAll(RemoteSessionInfo.parse(
-            windowId, response is String ? response : null));
-      } catch (e) {
-        debugPrint('Failed to query remote sessions in window $windowId: $e');
-      }
-    }
-    sessions.sort((a, b) => a.peerId.compareTo(b.peerId));
-    return sessions;
-  }
-
-  Future<bool> activateRemoteSession(RemoteSessionInfo session) async {
-    try {
-      final result = await DesktopMultiWindow.invokeMethod(
-          session.windowId, kWindowEventActiveSession, session.peerId);
-      return result == true;
-    } catch (e) {
-      debugPrint('Failed to activate remote session ${session.key}: $e');
-      return false;
     }
   }
 

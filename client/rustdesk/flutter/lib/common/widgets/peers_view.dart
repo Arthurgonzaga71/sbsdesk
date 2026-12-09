@@ -17,6 +17,7 @@ import '../../common.dart';
 import '../../models/peer_model.dart';
 import '../../models/platform_model.dart';
 import 'peer_card.dart';
+import 'sbs_compact_scope.dart';
 
 typedef PeerFilter = bool Function(Peer peer);
 typedef PeerCardBuilder = Widget Function(Peer peer);
@@ -230,11 +231,20 @@ class _PeersViewState extends State<_PeersView>
 
   Widget _buildPeersView(Peers peers) {
     final updateEvent = peers.event;
+    final compact = SbsCompactScope.isActive(context);
+    final statusFilter = SbsCompactScope.statusOf(context);
     final body = ObxValue<RxList>((filters) {
       return FutureBuilder<List<Peer>>(
         builder: (context, snapshot) {
           if (snapshot.hasData) {
             var peers = snapshot.data!;
+            if (compact && statusFilter != 0) {
+              peers = peers.where((peer) => peer.online == (statusFilter == 1)).toList();
+            }
+            if (peers.isEmpty) {
+              gFFI.peerTabModel.setCurrentTabCachedPeers([]);
+              return Center(child: Text(translate('Empty'), textAlign: TextAlign.center));
+            }
             if (peers.length > 1000) peers = peers.sublist(0, 1000);
             gFFI.peerTabModel.setCurrentTabCachedPeers(peers);
             buildOnePeer(Peer peer, bool isPortrait) {
@@ -252,6 +262,8 @@ class _PeersViewState extends State<_PeersView>
               return !isPortrait
                   ? Obx(() => peerCardUiType.value == PeerUiType.list
                       ? Container(height: 45, child: visibilityChild)
+                      : peerCardUiType.value == PeerUiType.grid && compact
+                          ? SizedBox(height: 82, child: visibilityChild)
                       : peerCardUiType.value == PeerUiType.grid
                           ? SizedBox(
                               width: 220, height: 140, child: visibilityChild)
@@ -271,7 +283,8 @@ class _PeersViewState extends State<_PeersView>
                           top: index == 0 ? 0 : space / 2, bottom: space / 2);
                     },
                   )
-                : peerCardUiType.value == PeerUiType.list
+                : peerCardUiType.value == PeerUiType.list ||
+                        (compact && peerCardUiType.value == PeerUiType.grid)
                     ? ListView.builder(
                         controller: _scrollController,
                         itemCount: peers.length,

@@ -1,8 +1,4 @@
 use super::LoginConfigHandler;
-use hbb_common::base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-
-const MAX_REQUEST_REASON_BYTES: usize = 1024;
-const MAX_ENCODED_REQUEST_REASON_BYTES: usize = 1400;
 
 #[derive(Default, PartialEq, Eq)]
 pub(super) enum LoginMethod {
@@ -13,37 +9,11 @@ pub(super) enum LoginMethod {
 
 impl LoginConfigHandler {
     pub(crate) fn set_login_method(&mut self, method: &str) -> bool {
-        self.request_reason.clear();
-        if method == "request-approval" {
-            self.login_method = LoginMethod::RequestApproval;
-            return true;
-        }
-        if let Some(encoded_reason) = method.strip_prefix("request-approval:") {
-            // Keep approval mode even when metadata is malformed. A bad optional reason must
-            // never turn an approval request back into password-based automatic login.
-            self.login_method = LoginMethod::RequestApproval;
-            if encoded_reason.len() > MAX_ENCODED_REQUEST_REASON_BYTES {
-                return false;
-            }
-            let Ok(bytes) = URL_SAFE_NO_PAD.decode(encoded_reason) else {
-                return false;
-            };
-            if bytes.len() > MAX_REQUEST_REASON_BYTES {
-                return false;
-            }
-            let Ok(reason) = String::from_utf8(bytes) else {
-                return false;
-            };
-            if reason
-                .chars()
-                .any(|character| character.is_control() && !matches!(character, '\n' | '\t'))
-            {
-                return false;
-            }
-            self.request_reason = reason.trim().to_owned();
-            return true;
-        }
-        false
+        self.login_method = match method {
+            "request-approval" => LoginMethod::RequestApproval,
+            _ => return false,
+        };
+        true
     }
 
     pub(crate) fn skips_saved_password(&self) -> bool {
@@ -56,10 +26,6 @@ impl LoginConfigHandler {
             LoginMethod::RequestApproval => "request-approval",
         }
     }
-
-    pub(crate) fn get_request_reason(&self) -> &str {
-        &self.request_reason
-    }
 }
 
 #[cfg(all(test, feature = "flutter"))]
@@ -67,34 +33,9 @@ mod tests {
     use crate::{client, flutter::FlutterHandler, ui_session_interface::Session};
     use base::message_proto::{Hash, Message, PeerInfo};
     use hbb_common::{
-        base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _},
         config::PeerConfig, protobuf::Message as _, rendezvous_proto::ConnType, tcp::FramedStream,
         tokio, Stream,
     };
-
-    #[test]
-    fn approval_reason_is_sent_without_enabling_saved_password_login() {
-        let reason = "Trocar impressora 3";
-        let encoded = URL_SAFE_NO_PAD.encode(reason);
-        let mut login = client::LoginConfigHandler::default();
-        assert!(login.set_login_method(&format!("request-approval:{encoded}")));
-        assert_eq!(login.get_login_method(), "request-approval");
-        assert!(login.skips_saved_password());
-
-        let message = login.create_login_msg(String::new(), String::new(), vec![1; 32]);
-        let request = message.login_request();
-        assert!(request.password.is_empty());
-        assert_eq!(request.request_reason, reason);
-    }
-
-    #[test]
-    fn malformed_approval_reason_does_not_enable_automatic_login() {
-        let mut login = client::LoginConfigHandler::default();
-        assert!(!login.set_login_method("request-approval:not base64!"));
-        assert_eq!(login.get_login_method(), "request-approval");
-        assert!(login.skips_saved_password());
-        assert!(login.get_request_reason().is_empty());
-    }
 
     async fn connection() -> (Stream, Stream) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

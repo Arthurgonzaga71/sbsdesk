@@ -238,7 +238,6 @@ int _lastClickTime = 0;
 class DesktopTab extends StatefulWidget {
   final bool showLogo;
   final bool showTitle;
-  final bool showTabBar;
   final bool showMinimize;
   final bool showMaximize;
   final bool showClose;
@@ -265,7 +264,6 @@ class DesktopTab extends StatefulWidget {
     required this.controller,
     this.showLogo = true,
     this.showTitle = false,
-    this.showTabBar = true,
     this.showMinimize = true,
     this.showMaximize = true,
     this.showClose = true,
@@ -300,7 +298,6 @@ class _DesktopTabState extends State<DesktopTab>
 
   bool get showLogo => widget.showLogo;
   bool get showTitle => widget.showTitle;
-  bool get showTabBar => widget.showTabBar;
   bool get showMinimize => widget.showMinimize;
   bool get showMaximize => widget.showMaximize;
   bool get showClose => widget.showClose;
@@ -390,10 +387,7 @@ class _DesktopTabState extends State<DesktopTab>
   @override
   void onWindowMinimize() {
     stateGlobal.setMinimized(true);
-    // GTK preserves maximization and may restore without a maximize event.
-    if (!isLinux) {
-      stateGlobal.setMaximized(false);
-    }
+    stateGlobal.setMaximized(false);
     super.onWindowMinimize();
   }
 
@@ -528,24 +522,18 @@ class _DesktopTabState extends State<DesktopTab>
   Widget build(BuildContext context) {
     return Column(children: [
       Obx(() {
-        if (showTabBar &&
-            (stateGlobal.showTabBar.isTrue ||
-                bind.mainGetAppNameSync() == 'SBS Desk') &&
+        if (stateGlobal.showTabBar.isTrue &&
             !(kUseCompatibleUiMode && isHideSingleItem())) {
-          final hideSbsHomeStrip = bind.mainGetAppNameSync() == 'SBS Desk' &&
-              controller.state.value.selected == 0;
-          final showBottomDivider =
-              !hideSbsHomeStrip && _showTabBarBottomDivider(tabType);
+          final showBottomDivider = _showTabBarBottomDivider(tabType);
           return SizedBox(
-            height: hideSbsHomeStrip ? 1 : _kTabBarHeight,
+            height: _kTabBarHeight,
             child: Column(
               children: [
-                if (!hideSbsHomeStrip)
-                  SizedBox(
-                    height:
-                        showBottomDivider ? _kTabBarHeight - 1 : _kTabBarHeight,
-                    child: _buildBar(),
-                  ),
+                SizedBox(
+                  height:
+                      showBottomDivider ? _kTabBarHeight - 1 : _kTabBarHeight,
+                  child: _buildBar(),
+                ),
                 if (showBottomDivider)
                   const Divider(
                     height: 1,
@@ -616,11 +604,22 @@ class _DesktopTabState extends State<DesktopTab>
 
   Widget _buildBar() {
     final isIncomingHomePage = bind.isIncomingOnly() && isInHomePage();
-    final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
     return Row(
       children: [
         Expanded(
-            child: GestureDetector(
+            child: Listener(
+              behavior: isWindows && tabType == DesktopTabType.main
+                  ? HitTestBehavior.opaque : HitTestBehavior.deferToChild,
+              onPointerDown: (event) {
+                if (isWindows && tabType == DesktopTabType.main &&
+                    event.kind == ui.PointerDeviceKind.mouse && event.buttons == kPrimaryMouseButton) {
+                  startDragging(true);
+                }
+              },
+              child: GestureDetector(
+                behavior: isMainWindow && isWindows
+                    ? HitTestBehavior.opaque
+                    : HitTestBehavior.deferToChild,
                 // custom double tap handler
                 onTap: !isIncomingHomePage && showMaximize
                     ? () {
@@ -633,10 +632,9 @@ class _DesktopTabState extends State<DesktopTab>
                               .then((value) => stateGlobal.setMaximized(value));
                         }
                       }
-                    : (isIncomingHomePage
-                        ? () {}
-                        : null), // Keep tap recognizer for Windows touch.
-                onPanStart: (_) => startDragging(isMainWindow),
+                    : (isIncomingHomePage ? () {} : null), // Keep tap recognizer for Windows touch.
+                onPanStart: isWindows && tabType == DesktopTabType.main
+                    ? null : (_) => startDragging(isMainWindow),
                 onPanCancel: () {
                   // We want to disable dragging of the tab area in the tab bar.
                   // Disable dragging is needed because macOS handles dragging by default.
@@ -660,26 +658,24 @@ class _DesktopTabState extends State<DesktopTab>
                       offstage: kUseCompatibleUiMode || isMacOS,
                       child: Row(children: [
                         Offstage(
-                          offstage: !showLogo,
+                          offstage: !showLogo || tabType == DesktopTabType.main,
                           child: loadIcon(16),
                         ),
                         Offstage(
-                            offstage: !showTitle,
-                            child: Text(
-                              bind.mainGetAppNameSync(),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.6,
-                              ),
-                            ).marginOnly(left: 8))
+                          offstage: !showTitle || tabType == DesktopTabType.main,
+                            child: const Text(
+                              "SBS DESK",
+                              style: TextStyle(fontSize: 13),
+                            ).marginOnly(left: 2))
                       ]).marginOnly(
                         left: 5,
                         right: 10,
                       ),
                     ),
                     Expanded(
-                        child: Listener(
+                        child: Offstage(
+                          offstage: tabType == DesktopTabType.main,
+                          child: Listener(
                             // handle mouse wheel
                             onPointerSignal: (e) {
                               if (e is PointerScrollEvent) {
@@ -707,29 +703,9 @@ class _DesktopTabState extends State<DesktopTab>
                               unSelectedTabBackgroundColor:
                                   unSelectedTabBackgroundColor,
                               selectedBorderColor: selectedBorderColor,
-                            ))),
+                            )))),
                   ],
-                ))),
-        if (isSbsDesk)
-          Tooltip(
-            message: 'Arraste para mover a janela',
-            child: MouseRegion(
-              cursor: SystemMouseCursors.grab,
-              child: DragToMoveArea(
-                child: SizedBox(
-                  width: 48,
-                  height: _kTabBarHeight,
-                  child: const Center(
-                    child: Icon(
-                      Icons.drag_indicator_rounded,
-                      size: 18,
-                      color: Color(0xff94A3B8),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+                )))),
         // hide simulated action buttons when we in compatible ui mode, because of reusing system title bar.
         WindowActionPanel(
           isMainWindow: isMainWindow,
@@ -1506,27 +1482,27 @@ class TabbarTheme extends ThemeExtension<TabbarTheme> {
 
   static const light = TabbarTheme(
       selectedTabIconColor: MyTheme.accent,
-      unSelectedTabIconColor: Color(0xFFB6C7DF),
-      selectedTextColor: Color(0xFF17243A),
-      unSelectedTextColor: Color(0xFF748198),
-      selectedIconColor: Color(0xFF34445F),
-      unSelectedIconColor: Color(0xFF8794A8),
-      dividerColor: Color(0xFFE4EAF2),
-      hoverColor: Color(0xFFEAF0FA),
-      closeHoverColor: Color(0xFFDDE7F5),
-      selectedTabBackgroundColor: Colors.white);
+      unSelectedTabIconColor: Color(0xFFB97980),
+      selectedTextColor: Colors.black,
+      unSelectedTextColor: Color.fromARGB(255, 112, 112, 112),
+      selectedIconColor: Color.fromARGB(255, 26, 26, 26),
+      unSelectedIconColor: Color.fromARGB(255, 96, 96, 96),
+      dividerColor: Color.fromARGB(255, 238, 238, 238),
+      hoverColor: Colors.white54,
+      closeHoverColor: Colors.white,
+      selectedTabBackgroundColor: Colors.white54);
 
   static const dark = TabbarTheme(
       selectedTabIconColor: MyTheme.accent,
-      unSelectedTabIconColor: Color(0xFF40516B),
-      selectedTextColor: Color(0xFFE8EEF8),
-      unSelectedTextColor: Color(0xFF9AA9BE),
-      selectedIconColor: Color(0xFFD2DCEC),
-      unSelectedIconColor: Color(0xFF8794A8),
-      dividerColor: Color(0xFF25334A),
-      hoverColor: Color(0xFF1D2A40),
-      closeHoverColor: Color(0xFF263752),
-      selectedTabBackgroundColor: Color(0xFF111B2D));
+      unSelectedTabIconColor: Color(0xFF8D4752),
+      selectedTextColor: Colors.white,
+      unSelectedTextColor: Color.fromARGB(255, 192, 192, 192),
+      selectedIconColor: Color.fromARGB(255, 192, 192, 192),
+      unSelectedIconColor: Color.fromARGB(255, 255, 255, 255),
+      dividerColor: Color.fromARGB(255, 64, 64, 64),
+      hoverColor: Colors.black26,
+      closeHoverColor: Colors.black,
+      selectedTabBackgroundColor: Colors.black26);
 
   @override
   ThemeExtension<TabbarTheme> copyWith({

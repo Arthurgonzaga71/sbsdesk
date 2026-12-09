@@ -2800,12 +2800,6 @@ async fn test_bind_ipv6() -> ResultType<SocketAddr> {
 }
 
 pub async fn test_ipv6() -> Option<tokio::task::JoinHandle<()>> {
-    // The first SBS Desk LAN build uses only its configured local rendezvous server.
-    // External STUN is unnecessary there and can reveal the host's public address.
-    if get_app_name() == "SBS Desk" {
-        return None;
-    }
-
     {
         // One look and one claim of the minute, under one lock: two connections arriving
         // together would otherwise both find it over and both probe.

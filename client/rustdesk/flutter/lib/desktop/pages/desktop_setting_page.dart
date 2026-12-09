@@ -13,9 +13,8 @@ import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/page_body.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_keyboard_shortcuts_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
-import 'package:flutter_hbb/desktop/utils/sbs_window_drag_area.dart';
+import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
-import 'package:flutter_hbb/desktop/widgets/sbs_responsive_setting_actions.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/printer_model.dart';
@@ -26,12 +25,12 @@ import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:url_launcher/url_launcher_string.dart';
+
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
-import '../widgets/sbs_design_system.dart';
 
-const double _kTabWidth = 244;
-const double _kTabHeight = 46;
+const double _kTabWidth = 200;
+const double _kTabHeight = 42;
 const double _kCardFixedWidth = 540;
 const double _kCardLeftMargin = 15;
 const double _kContentHMargin = 15;
@@ -65,8 +64,6 @@ enum SettingsTabKey {
 
 class DesktopSettingPage extends StatefulWidget {
   final SettingsTabKey initialTabkey;
-  final bool showNavigation;
-  final bool showHeader;
   static final List<SettingsTabKey> tabKeys = [
     if (bind.mainGetBuildinOption(key: kOptionHideGeneralSetting) != 'Y')
       SettingsTabKey.general,
@@ -87,12 +84,7 @@ class DesktopSettingPage extends StatefulWidget {
     SettingsTabKey.about,
   ];
 
-  DesktopSettingPage({
-    Key? key,
-    required this.initialTabkey,
-    this.showNavigation = true,
-    this.showHeader = true,
-  }) : super(key: key);
+  DesktopSettingPage({Key? key, required this.initialTabkey}) : super(key: key);
 
   @override
   State<DesktopSettingPage> createState() =>
@@ -129,7 +121,6 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
         WidgetsBindingObserver {
   late PageController controller;
   late Rx<SettingsTabKey> selectedTab;
-  String _settingsQuery = '';
 
   @override
   bool get wantKeepAlive => true;
@@ -137,8 +128,11 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   final RxBool _block = false.obs;
   final RxBool _canBeBlocked = false.obs;
   Timer? _videoConnTimer;
+  bool _showSettingCategories = true;
+  String _settingsSearch = '';
 
   _DesktopSettingPageState(SettingsTabKey initialTabkey) {
+    _showSettingCategories = initialTabkey == SettingsTabKey.general;
     var initialIndex = DesktopSettingPage.tabKeys.indexOf(initialTabkey);
     if (initialIndex == -1) {
       initialIndex = 0;
@@ -230,15 +224,6 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     return settingTabs;
   }
 
-  List<_TabInfo> _visibleSettingTabs() {
-    final query = _settingsQuery.toLowerCase();
-    if (query.isEmpty) return _settingTabs();
-    return _settingTabs().where((tab) {
-      return translate(tab.label).toLowerCase().contains(query) ||
-          tab.key.name.toLowerCase().contains(query);
-    }).toList();
-  }
-
   List<Widget> _children() {
     final children = List<Widget>.empty(growable: true);
     for (final tab in DesktopSettingPage.tabKeys) {
@@ -270,7 +255,6 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   }
 
   Widget _buildBlock({required List<Widget> children}) {
-    final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
     // check both mouseMoveTime and videoConnCount
     return Obx(() {
       final videoConnBlock =
@@ -285,7 +269,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
             block: videoConnBlock,
           ),
         ),
-        if (videoConnBlock && !isSbsDesk)
+        if (videoConnBlock)
           Container(
             color: Colors.black.withOpacity(0.5),
           )
@@ -296,329 +280,120 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
-    final scaffold = Scaffold(
-      backgroundColor: isSbsDesk
-          ? SbsPalette.background
-          : Theme.of(context).colorScheme.background,
-      body: LayoutBuilder(builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 760;
-        final visibleTabs = _visibleSettingTabs();
-        final pageView = Expanded(
-          child: Container(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            child: PageView(
-              controller: controller,
-              physics: const NeverScrollableScrollPhysics(),
-              children: _children(),
-            ),
+    if (MediaQuery.of(context).size.width < 600) {
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Row(children: [
+              IconButton(onPressed: () {
+                if (!_showSettingCategories) {
+                  setState(() => _showSettingCategories = true);
+                } else {
+                  Get.find<DesktopTabController>().jumpTo(0);
+                }
+              },
+                icon: const Icon(Icons.arrow_back)),
+              Expanded(child: Obx(() {
+                final currentTab = selectedTab.value;
+                return Text(_showSettingCategories
+                  ? 'Configurações SBS DESK'
+                  : translate(_settingTabs().firstWhere((tab) => tab.key == currentTab).label),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold));
+              })),
+            ]),
           ),
-        );
-        if (!widget.showNavigation) {
-          return _buildBlock(children: [
-            Expanded(
-              child: Column(children: [pageView]),
-            ),
-          ]);
-        }
-        if (narrow) {
-          return _buildBlock(children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (widget.showHeader) _header(context),
-                  _settingsSearch(),
-                  if (isSbsDesk)
-                    _settingsSectionSelector()
-                  else
-                    SizedBox(
-                      height: 54,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        children: visibleTabs.isEmpty
-                            ? [_emptySettingsSearch()]
-                            : visibleTabs.map(_horizontalSettingItem).toList(),
-                      ),
-                    ),
-                  const Divider(height: 1),
-                  pageView,
-                ],
-              ),
-            ),
-          ]);
-        }
-        return _buildBlock(children: <Widget>[
+          Expanded(child: _buildBlock(children: [Expanded(child: _showSettingCategories
+            ? _compactSettingCategories()
+            : PageView(controller: controller,
+                physics: const NeverScrollableScrollPhysics(), children: _children()))])),
+        ]),
+      );
+    }
+    return Scaffold(
+      backgroundColor: Theme.of(context).colorScheme.background,
+      body: _buildBlock(
+        children: <Widget>[
           SizedBox(
             width: _kTabWidth,
             child: Column(
               children: [
-                if (widget.showHeader) _header(context),
-                _settingsSearch(),
-                Flexible(child: _listView(tabs: visibleTabs)),
+                _header(context),
+                Flexible(child: _listView(tabs: _settingTabs())),
               ],
             ),
           ),
           const VerticalDivider(width: 1),
-          pageView,
-        ]);
-      }),
-    );
-    if (!isSbsDesk) return scaffold;
-    final baseTheme = Theme.of(context);
-    final colorScheme = baseTheme.colorScheme.copyWith(
-      brightness: Brightness.dark,
-      primary: SbsPalette.primary,
-      secondary: SbsPalette.accent,
-      surface: SbsPalette.surface,
-      background: SbsPalette.background,
-      error: SbsPalette.error,
-    );
-    final sbsTheme = baseTheme.copyWith(
-      brightness: Brightness.dark,
-      colorScheme: colorScheme,
-      scaffoldBackgroundColor: SbsPalette.background,
-      canvasColor: SbsPalette.surface,
-      dividerColor: SbsPalette.outline,
-      iconTheme: baseTheme.iconTheme.copyWith(color: SbsPalette.secondaryText),
-      textTheme: baseTheme.textTheme.apply(
-        bodyColor: SbsPalette.text,
-        displayColor: SbsPalette.text,
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: SbsPalette.card,
-        isDense: true,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        hintStyle: const TextStyle(color: SbsPalette.secondaryText),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: SbsPalette.outline),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: SbsPalette.accent, width: 1.3),
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: SbsPalette.outline),
-        ),
-      ),
-      switchTheme: SwitchThemeData(
-        thumbColor: MaterialStateProperty.resolveWith((states) =>
-            states.contains(MaterialState.selected)
-                ? SbsPalette.text
-                : SbsPalette.secondaryText),
-        trackColor: MaterialStateProperty.resolveWith((states) =>
-            states.contains(MaterialState.selected)
-                ? SbsPalette.primary
-                : SbsPalette.outline),
-      ),
-      checkboxTheme: CheckboxThemeData(
-        fillColor: MaterialStateProperty.resolveWith((states) =>
-            states.contains(MaterialState.selected)
-                ? SbsPalette.primary
-                : SbsPalette.outline),
-      ),
-      radioTheme: RadioThemeData(
-        fillColor: MaterialStateProperty.resolveWith((states) =>
-            states.contains(MaterialState.selected)
-                ? SbsPalette.accent
-                : SbsPalette.secondaryText),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: SbsPalette.text,
-          side: const BorderSide(color: SbsPalette.outline),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: SbsPalette.accent),
-      ),
-    );
-    return Theme(data: sbsTheme, child: scaffold);
-  }
-
-  Widget _settingsSearch() => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
-        child: SizedBox(
-          height: 38,
-          child: TextField(
-            onChanged: (value) => setState(() => _settingsQuery = value.trim()),
-            style: const TextStyle(fontSize: 12),
-            decoration: InputDecoration(
-              hintText: 'Filtrar seções de configuração',
-              prefixIcon: const Icon(Icons.search_rounded, size: 17),
-              prefixIconConstraints:
-                  const BoxConstraints(minWidth: 36, minHeight: 36),
-              contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              isDense: true,
-              border:
-                  OutlineInputBorder(borderRadius: BorderRadius.circular(9)),
-            ),
-          ).workaroundFreezeLinuxMint(),
-        ),
-      );
-
-  Widget _settingsSectionSelector() => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: Obx(() {
-          final current = selectedTab.value;
-          final currentTab = _settingTabs().firstWhere(
-            (tab) => tab.key == current,
-            orElse: () => _settingTabs().first,
-          );
-          return Container(
-            height: 42,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: SbsPalette.card,
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: SbsPalette.outline),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<SettingsTabKey>(
-                value: currentTab.key,
-                isExpanded: true,
-                isDense: true,
-                dropdownColor: SbsPalette.card,
-                iconEnabledColor: SbsPalette.text,
-                style: const TextStyle(color: SbsPalette.text, fontSize: 12),
-                items: _settingTabs()
-                    .map((tab) => DropdownMenuItem<SettingsTabKey>(
-                          value: tab.key,
-                          child: Text(translate(tab.label),
-                              overflow: TextOverflow.ellipsis),
-                        ))
-                    .toList(),
-                onChanged: (key) {
-                  if (key == null) return;
-                  final index = DesktopSettingPage.tabKeys.indexOf(key);
-                  if (index >= 0) controller.jumpToPage(index);
-                  selectedTab.value = key;
-                },
+          Expanded(
+            child: Container(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              child: PageView(
+                controller: controller,
+                physics: NeverScrollableScrollPhysics(),
+                children: _children(),
               ),
             ),
-          );
-        }),
-      );
-
-  Widget _horizontalSettingItem(_TabInfo tab) {
-    return Obx(() {
-      final selected = tab.key == selectedTab.value;
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
-        child: Material(
-          color: selected
-              ? (bind.mainGetAppNameSync() == 'SBS Desk'
-                  ? SbsPalette.card
-                  : const Color(0xFF172B49))
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(9),
-            onTap: () {
-              final index = DesktopSettingPage.tabKeys.indexOf(tab.key);
-              if (index >= 0 && selectedTab.value != tab.key) {
-                controller.jumpToPage(index);
-              }
-              selectedTab.value = tab.key;
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(selected ? tab.selected : tab.unselected,
-                    size: 16,
-                    color: selected
-                        ? (bind.mainGetAppNameSync() == 'SBS Desk'
-                            ? SbsPalette.accent
-                            : const Color(0xFF75A1FF))
-                        : Theme.of(context).textTheme.bodySmall?.color),
-                const SizedBox(width: 6),
-                Text(translate(tab.label),
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: selected
-                            ? Theme.of(context).textTheme.titleLarge?.color
-                            : Theme.of(context).textTheme.bodyMedium?.color,
-                        fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.w400)),
-              ]),
-            ),
-          ),
-        ),
-      );
-    });
+          )
+        ],
+      ),
+    );
   }
 
-  Widget _emptySettingsSearch() => Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(
-            'Nenhuma seção encontrada',
-            style: const TextStyle(
-              color: SbsPalette.secondaryText,
-              fontSize: 12,
-            ),
-          ),
+  Widget _compactSettingCategories() {
+    const descriptions = {
+      SettingsTabKey.general: 'Serviço, tema e idioma',
+      SettingsTabKey.safety: 'Senhas e permissões',
+      SettingsTabKey.network: 'Servidores e proxy',
+      SettingsTabKey.display: 'Qualidade e desempenho',
+      SettingsTabKey.account: 'Perfil e autenticação',
+      SettingsTabKey.printer: 'Impressão remota',
+      SettingsTabKey.about: 'Versão e informações legais',
+    };
+    final tabs = _settingTabs().where((tab) {
+      final text = '${translate(tab.label)} ${descriptions[tab.key] ?? ''}'.toLowerCase();
+      return text.contains(_settingsSearch.trim().toLowerCase());
+    }).toList();
+    return ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 20), children: [
+      TextField(
+        onChanged: (value) => setState(() => _settingsSearch = value),
+        decoration: InputDecoration(
+          prefixIcon: const Icon(Icons.search),
+          hintText: 'Buscar configuração...',
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
         ),
-      );
+      ),
+      const SizedBox(height: 12),
+      if (tabs.isEmpty) const Padding(padding: EdgeInsets.all(16),
+        child: Text('Nenhuma categoria encontrada.')),
+      for (final tab in tabs)
+        Card(child: ListTile(
+          leading: Icon(tab.unselected),
+          title: Text(translate(tab.label), style: const TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text(descriptions[tab.key] ?? '', style: const TextStyle(fontSize: 12)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            final index = DesktopSettingPage.tabKeys.indexOf(tab.key);
+            if (index < 0) return;
+            selectedTab.value = tab.key;
+            setState(() => _showSettingCategories = false);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && controller.hasClients) controller.jumpToPage(index);
+            });
+          },
+        )),
+    ]);
+  }
 
   Widget _header(BuildContext context) {
-    if (bind.mainGetAppNameSync() == 'SBS Desk') {
-      return SbsWindowDragArea(
-        child: SizedBox(
-          width: double.infinity,
-          height: 62,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
-            child: Row(
-              children: [
-                const SbsBrandLogo(width: 44, height: 34),
-                const SizedBox(width: 10),
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Configurações',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    Text(
-                      'SBS DESK',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontSize: 9,
-                            letterSpacing: 1.1,
-                            color: Theme.of(context).colorScheme.secondary,
-                          ),
-                    ),
-                  ],
-                ),
-                const Expanded(child: SizedBox.expand()),
-                const Tooltip(
-                  message: 'Arraste para mover a janela',
-                  child: Icon(Icons.drag_indicator,
-                      size: 18, color: SbsPalette.secondaryText),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
     final settingsText = Text(
-      translate('Settings'),
+      'SBS DESK  /  ${translate('Settings')}',
       textAlign: TextAlign.left,
       style: const TextStyle(
         color: _accentColor,
-        fontSize: _kTitleFontSize,
-        fontWeight: FontWeight.w400,
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
       ),
     );
     return Row(
@@ -651,7 +426,6 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   }
 
   Widget _listView({required List<_TabInfo> tabs}) {
-    if (tabs.isEmpty) return _emptySettingsSearch();
     final scrollController = ScrollController();
     return ListView(
       controller: scrollController,
@@ -662,20 +436,10 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   Widget _listItem({required _TabInfo tab}) {
     return Obx(() {
       bool selected = tab.key == selectedTab.value;
-      return Container(
+      return SizedBox(
         width: _kTabWidth,
         height: _kTabHeight,
-        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-        decoration: BoxDecoration(
-          color: selected
-              ? (bind.mainGetAppNameSync() == 'SBS Desk'
-                  ? SbsPalette.card
-                  : const Color(0xFF172B49))
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-        ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
           onTap: () {
             if (selectedTab.value != tab.key) {
               int index = DesktopSettingPage.tabKeys.indexOf(tab.key);
@@ -688,33 +452,20 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
           },
           child: Row(children: [
             Container(
-              width: 3,
-              height: _kTabHeight * 0.55,
-              decoration: BoxDecoration(
-                color: selected
-                    ? (bind.mainGetAppNameSync() == 'SBS Desk'
-                        ? SbsPalette.accent
-                        : _accentColor)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ).marginOnly(left: 8, right: 10),
+              width: 4,
+              height: _kTabHeight * 0.7,
+              color: selected ? _accentColor : null,
+            ),
             Icon(
               selected ? tab.selected : tab.unselected,
-              color: selected
-                  ? (bind.mainGetAppNameSync() == 'SBS Desk'
-                      ? SbsPalette.accent
-                      : const Color(0xFF75A1FF))
-                  : Theme.of(context).textTheme.bodySmall?.color,
-              size: 19,
-            ).marginOnly(right: 11),
+              color: selected ? _accentColor : null,
+              size: 20,
+            ).marginOnly(left: 13, right: 10),
             Text(
               translate(tab.label),
               style: TextStyle(
-                  color: selected
-                      ? Theme.of(context).textTheme.titleLarge?.color
-                      : Theme.of(context).textTheme.bodyMedium?.color,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  color: selected ? _accentColor : null,
+                  fontWeight: FontWeight.w400,
                   fontSize: _kContentFontSize),
             ),
           ]),
@@ -797,17 +548,6 @@ class _GeneralState extends State<_General> {
   }
 
   Widget theme() {
-    if (bind.mainGetAppNameSync() == 'SBS Desk') {
-      return _Card(title: 'Theme', children: [
-        Row(
-          children: [
-            const Icon(Icons.dark_mode_outlined, color: _accentColor),
-            const SizedBox(width: 10),
-            Text('Tema escuro SBS Desk'),
-          ],
-        ).marginOnly(left: _kContentHMargin),
-      ]);
-    }
     final current = MyTheme.getThemeModePreference().toShortString();
     onChanged(String value) async {
       await MyTheme.changeDarkMode(MyTheme.themeModeFromString(value));
@@ -816,6 +556,19 @@ class _GeneralState extends State<_General> {
 
     final isOptFixed = isOptionFixed(kCommConfKeyTheme);
     return _Card(title: 'Theme', children: [
+      if (MediaQuery.of(context).size.width < 600)
+        Padding(
+          padding: const EdgeInsets.only(left: 15, bottom: 6),
+          child: Wrap(spacing: 8, runSpacing: 4, children: [
+            for (final option in [('light', 'Light'), ('dark', 'Dark'), ('system', 'Follow System')])
+              ChoiceChip(
+                label: Text(translate(option.$2)),
+                selected: current == option.$1,
+                onSelected: isOptFixed ? null : (_) => onChanged(option.$1),
+              ),
+          ]),
+        )
+      else ...[
       _Radio<String>(context,
           value: 'light',
           groupValue: current,
@@ -831,6 +584,7 @@ class _GeneralState extends State<_General> {
           groupValue: current,
           label: 'Follow System',
           onChanged: isOptFixed ? null : onChanged),
+      ],
     ]);
   }
 
@@ -848,8 +602,22 @@ class _GeneralState extends State<_General> {
       }
 
       return _Card(title: 'Service', children: [
+        Padding(padding: const EdgeInsets.only(left: 15, bottom: 4),
+          child: Text(serviceStop.value ? 'Serviço parado' : 'Serviço em execução',
+            style: TextStyle(color: serviceStop.value ? Colors.orange : Colors.green))),
         _Button(serviceStop.value ? 'Start' : 'Stop', () {
           () async {
+            if (!serviceStop.value) {
+              final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+                title: const Text('Parar serviço?'),
+                content: const Text('Este computador deixará de receber conexões enquanto o serviço estiver parado.'),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+                  TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Parar serviço')),
+                ],
+              ));
+              if (confirmed != true || !mounted) return;
+            }
             serviceBtnEnabled.value = false;
             await start_service(serviceStop.value);
             // enable the button after 1 second
@@ -866,10 +634,7 @@ class _GeneralState extends State<_General> {
     final incomingOnly = bind.isIncomingOnly();
     final outgoingOnly = bind.isOutgoingOnly();
     final showAutoUpdate = (isWindows && bind.mainIsInstalled()) ||
-        (isMacOS &&
-            bind.mainIsInstalled() &&
-            bind.mainIsInstalledDaemon(prompt: false) &&
-            !bind.isCustomClient());
+    (isMacOS && bind.mainIsInstalled() && bind.mainIsInstalledDaemon(prompt: false) && !bind.isCustomClient());
     final children = <Widget>[
       if (!isWeb && !incomingOnly)
         _OptionCheckBox(context, 'Confirm before closing multiple tabs',
@@ -1124,8 +889,7 @@ class _GeneralState extends State<_General> {
     }
 
     builder(devices, currentDevice, setDevice) {
-      final child = _settingsComboBox(
-        context,
+      final child = ComboBox(
         keys: devices,
         values: devices,
         initialKey: currentDevice,
@@ -1133,7 +897,7 @@ class _GeneralState extends State<_General> {
           setDevice(key);
           setState(() {});
         },
-      );
+      ).marginOnly(left: _kContentHMargin);
       return _Card(title: 'Audio Input Device', children: [child]);
     }
 
@@ -1254,8 +1018,7 @@ class _GeneralState extends State<_General> {
         currentKey = defaultOptionLang;
       }
       final isOptFixed = isOptionFixed(kCommConfKeyLang);
-      return _settingsComboBox(
-        context,
+      return ComboBox(
         keys: keys,
         values: values,
         initialKey: currentKey,
@@ -1266,7 +1029,7 @@ class _GeneralState extends State<_General> {
           if (!isWeb) bind.mainChangeLanguage(lang: key);
         },
         enabled: !isOptFixed,
-      );
+      ).marginOnly(left: _kContentHMargin);
     });
   }
 
@@ -1482,32 +1245,36 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
         },
       ).marginOnly(left: _kCheckBoxLeftMargin + 30);
 
-      final trustSetting = Tooltip(
-        waitDuration: Duration(milliseconds: 300),
-        message: translate("enable-trusted-devices-tip"),
-        child: _OptionCheckBox(
-            context, "Enable trusted devices", kOptionEnableTrustedDevices,
-            optSetter: (key, value) async {
-              try {
-                await mainSetBoolOption(key, value);
-              } catch (error) {
-                showToast(error.toString());
-              }
-            },
-            enabled: !locked,
-            update: (v) {
-              setState(() {});
-            }),
-      );
-      final trust = mainGetBoolOptionSync(kOptionEnableTrustedDevices)
-          ? SbsResponsiveSettingActions(
-              setting: trustSetting,
-              action: ElevatedButton(
-                onPressed: locked ? null : manageTrustedDeviceDialog,
-                child: Text(translate('Manage trusted devices')),
-              ),
-            ).marginOnly(left: 10)
-          : trustSetting.marginOnly(left: 40);
+      final trust = Row(
+        children: [
+          Flexible(
+            child: Tooltip(
+              waitDuration: Duration(milliseconds: 300),
+              message: translate("enable-trusted-devices-tip"),
+              child: _OptionCheckBox(context, "Enable trusted devices",
+                  kOptionEnableTrustedDevices,
+                  optSetter: (key, value) async {
+                try {
+                  await mainSetBoolOption(key, value);
+                } catch (error) {
+                  showToast(error.toString());
+                }
+              },
+                  enabled: !locked, update: (v) {
+                setState(() {});
+              }),
+            ),
+          ),
+          if (mainGetBoolOptionSync(kOptionEnableTrustedDevices))
+            ElevatedButton(
+                onPressed: locked
+                    ? null
+                    : () {
+                        manageTrustedDeviceDialog();
+                      },
+                child: Text(translate('Manage trusted devices')))
+        ],
+      ).marginOnly(left: 30);
 
       return Column(
         children: [
@@ -1571,7 +1338,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
       }
 
       return _Card(title: 'Permissions', children: [
-        _settingsComboBox(context,
+        ComboBox(
             keys: [
               defaultOptionAccessMode,
               'full',
@@ -1583,10 +1350,11 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
               translate('Screen Share'),
             ],
             enabled: enabled && !isOptionFixed(kOptionAccessMode),
-            initialKey: initialKey, onChanged: (mode) async {
-          await bind.mainSetOption(key: kOptionAccessMode, value: mode);
-          setState(() {});
-        }),
+            initialKey: initialKey,
+            onChanged: (mode) async {
+              await bind.mainSetOption(key: kOptionAccessMode, value: mode);
+              setState(() {});
+            }).marginOnly(left: _kContentHMargin),
         Column(
           children: [
             _OptionCheckBox(
@@ -1762,14 +1530,13 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
 
           final isApproveModeFixed = isOptionFixed(kOptionApproveMode);
           return _Card(title: 'Password', children: [
-            _settingsComboBox(
-              context,
+            ComboBox(
               enabled: !locked && !isApproveModeFixed,
               keys: modeKeys,
               values: modeValues,
               initialKey: modeInitialKey,
               onChanged: (key) => model.setApproveMode(key),
-            ),
+            ).marginOnly(left: _kContentHMargin),
             if (usePassword) radios[0],
             if (usePassword)
               _SubLabeledWidget(
@@ -2882,8 +2649,7 @@ class __PrinterState extends State<_Printer> {
           label: 'use-the-selected-printer-tip',
           onChanged: onRadioChanged),
       if (printerOptions.printerNames.isNotEmpty)
-        _settingsComboBox(
-          context,
+        ComboBox(
           initialKey: printerOptions.printerName,
           keys: printerOptions.printerNames,
           values: printerOptions.printerNames,
@@ -2893,8 +2659,7 @@ class __PrinterState extends State<_Printer> {
                 key: kKeyPrinterSelected, value: value);
             setState(() {});
           },
-          leftMargin: 10,
-        ),
+        ).marginOnly(left: 10),
       _OptionCheckBox(
         context,
         'auto-print-tip',
@@ -2935,103 +2700,80 @@ class _AboutState extends State<_About> {
       final buildDate = data['buildDate'].toString();
       final fingerprint = data['fingerprint'].toString();
       final myId = data['myId'].toString();
-      final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
       const linkStyle = TextStyle(decoration: TextDecoration.underline);
       final scrollController = ScrollController();
       return SingleChildScrollView(
         controller: scrollController,
-        child: _Card(
-            title: bind.mainGetAppNameSync() == 'SBS Desk'
-                ? 'Sobre SBS Desk'
-                : translate('About RustDesk'),
+        child: _Card(title: 'Sobre o SBS DESK', children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(
-                    height: 8.0,
-                  ),
-                  SelectionArea(
-                      child: Text(isSbsDesk
-                              ? 'SBS Desk $version'
-                              : '${translate('Version')}: $version')
-                          .marginSymmetric(vertical: 4.0)),
-                  SelectionArea(
-                      child: Text('${translate('Build Date')}: $buildDate')
-                          .marginSymmetric(vertical: 4.0)),
-                  if (!isWeb)
-                    SelectionArea(
-                        child: Text('${translate('Fingerprint')}: $fingerprint')
-                            .marginSymmetric(vertical: 4.0)),
-                  SelectionArea(
-                      child: Text('${translate('ID')}: $myId')
-                          .marginSymmetric(vertical: 4.0)),
-                  if (bind.mainGetAppNameSync() == 'SBS Desk')
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        'SBS Desk é baseado no RustDesk Open Source. Licença: $license',
-                        style: Theme.of(context).textTheme.bodySmall,
+              const Text('SBS DESK Empresarial',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              const Text('Baseado no RustDesk',
+                  style: TextStyle(color: Colors.white70)),
+              const SizedBox(
+                height: 8.0,
+              ),
+              SelectionArea(
+                  child: Text('${translate('Version')}: $version')
+                      .marginSymmetric(vertical: 4.0)),
+              SelectionArea(
+                  child: Text('${translate('Build Date')}: $buildDate')
+                      .marginSymmetric(vertical: 4.0)),
+              if (!isWeb)
+                SelectionArea(
+                    child: Text('${translate('Fingerprint')}: $fingerprint')
+                        .marginSymmetric(vertical: 4.0)),
+              SelectionArea(
+                  child: Text('${translate('ID')}: $myId')
+                      .marginSymmetric(vertical: 4.0)),
+              InkWell(
+                  onTap: () {
+                    launchUrlString('https://rustdesk.com/privacy.html');
+                  },
+                  child: Text(
+                    translate('Privacy Statement'),
+                    style: linkStyle,
+                  ).marginSymmetric(vertical: 4.0)),
+              InkWell(
+                  onTap: () {
+                    launchUrlString('https://rustdesk.com');
+                  },
+                  child: Text(
+                    translate('Website'),
+                    style: linkStyle,
+                  ).marginSymmetric(vertical: 4.0)),
+              Container(
+                decoration: const BoxDecoration(color: Color(0xFF2c8cff)),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
+                child: SelectionArea(
+                    child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          Text(
+                            translate('Slogan_tip'),
+                            style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white),
+                          )
+                        ],
                       ),
                     ),
-                  if (isSbsDesk)
-                    Text(
-                      'Base open source: RustDesk OSS / AGPL-3.0',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ).marginSymmetric(vertical: 6.0),
-                  if (!isSbsDesk) ...[
-                    InkWell(
-                        onTap: () {
-                          launchUrlString('https://rustdesk.com/privacy.html');
-                        },
-                        child: Text(
-                          translate('Privacy Statement'),
-                          style: linkStyle,
-                        ).marginSymmetric(vertical: 4.0)),
-                    InkWell(
-                        onTap: () {
-                          launchUrlString('https://rustdesk.com');
-                        },
-                        child: Text(
-                          translate('Website'),
-                          style: linkStyle,
-                        ).marginSymmetric(vertical: 4.0)),
                   ],
-                  Container(
-                    decoration: BoxDecoration(
-                        color: isSbsDesk
-                            ? SbsPalette.primary
-                            : const Color(0xFF2c8cff)),
-                    padding:
-                        const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
-                    child: SelectionArea(
-                        child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
-                                style: const TextStyle(color: Colors.white),
-                              ),
-                              Text(
-                                isSbsDesk
-                                    ? 'SBS Desk / suporte remoto'
-                                    : translate('Slogan_tip'),
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white),
-                              )
-                            ],
-                          ),
-                        ),
-                      ],
-                    )),
-                  ).marginSymmetric(vertical: 4.0)
-                ],
-              ).marginOnly(left: _kContentHMargin)
-            ]),
+                )),
+              ).marginSymmetric(vertical: 4.0)
+            ],
+          ).marginOnly(left: _kContentHMargin)
+        ]),
       );
     });
   }
@@ -3042,102 +2784,36 @@ class _AboutState extends State<_About> {
 //#region components
 
 // ignore: non_constant_identifier_names
-Widget _settingsComboBox(
-  BuildContext context, {
-  required List<String> keys,
-  required List<String> values,
-  required String initialKey,
-  required Function(String key) onChanged,
-  bool enabled = true,
-  double leftMargin = _kContentHMargin,
-}) {
-  if (bind.mainGetAppNameSync() != 'SBS Desk') {
-    return ComboBox(
-      keys: keys,
-      values: values,
-      initialKey: initialKey,
-      onChanged: onChanged,
-      enabled: enabled,
-    ).marginOnly(left: leftMargin);
-  }
-
-  final selectedKey = keys.contains(initialKey)
-      ? initialKey
-      : (keys.isNotEmpty ? keys.first : null);
-  return Container(
-    height: 42,
-    margin: EdgeInsets.only(left: leftMargin, bottom: 5),
-    padding: const EdgeInsets.symmetric(horizontal: 10),
-    decoration: BoxDecoration(
-      color: SbsPalette.card,
-      border: Border.all(color: SbsPalette.outline),
-      borderRadius: BorderRadius.circular(9),
-    ),
-    child: DropdownButtonHideUnderline(
-      child: DropdownButton<String>(
-        value: selectedKey,
-        isExpanded: true,
-        isDense: true,
-        menuMaxHeight: 360,
-        dropdownColor: SbsPalette.card,
-        iconEnabledColor: SbsPalette.text,
-        iconDisabledColor: SbsPalette.secondaryText,
-        style: TextStyle(
-          color: enabled ? SbsPalette.text : SbsPalette.secondaryText,
-          fontSize: 13,
-        ),
-        items: List.generate(keys.length, (index) {
-          return DropdownMenuItem<String>(
-            value: keys[index],
-            child: Text(values[index], overflow: TextOverflow.ellipsis),
-          );
-        }),
-        onChanged: enabled && selectedKey != null
-            ? (key) {
-                if (key != null) onChanged(key);
-              }
-            : null,
-      ),
-    ),
-  );
-}
-
-// ignore: non_constant_identifier_names
 Widget _Card(
     {required String title,
     required List<Widget> children,
     List<Widget>? title_suffix}) {
-  final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
-  final cardWidth = isSbsDesk ? 600.0 : _kCardFixedWidth;
-  final card = Card(
-    child: Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-                child: Text(
-              translate(title),
-              textAlign: TextAlign.start,
-              style: const TextStyle(
-                fontSize: _kTitleFontSize,
-              ),
-            )),
-            ...?title_suffix
-          ],
-        ).marginOnly(left: _kContentHMargin, top: 10, bottom: 10),
-        ...children.map((e) => e.marginOnly(top: 4, right: _kContentHMargin)),
-      ],
-    ).marginOnly(bottom: 10),
-  ).marginOnly(left: _kCardLeftMargin, top: 15);
-  if (isSbsDesk) {
-    return SbsResponsiveSettingCard(maxWidth: cardWidth, child: card);
-  }
   return Row(
     children: [
       Flexible(
         child: SizedBox(
-          width: cardWidth,
-          child: card,
+          width: _kCardFixedWidth,
+          child: Card(
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                        child: Text(
+                      translate(title),
+                      textAlign: TextAlign.start,
+                      style: const TextStyle(
+                        fontSize: _kTitleFontSize,
+                      ),
+                    )),
+                    ...?title_suffix
+                  ],
+                ).marginOnly(left: _kContentHMargin, top: 10, bottom: 10),
+                ...children
+                    .map((e) => e.marginOnly(top: 4, right: _kContentHMargin)),
+              ],
+            ).marginOnly(bottom: 10),
+          ).marginOnly(left: _kCardLeftMargin, top: 15),
         ),
       ),
     ],
@@ -3459,39 +3135,18 @@ Widget _SubButton(String label, Function() onPressed, [bool enabled = true]) {
 // ignore: non_constant_identifier_names
 Widget _SubLabeledWidget(BuildContext context, String label, Widget child,
     {bool enabled = true}) {
-  final labelWidget = Text(
-    '${translate(label)}:',
-    style: TextStyle(color: disabledTextColor(context, enabled)),
-  );
-  if (bind.mainGetAppNameSync() != 'SBS Desk') {
-    return Row(
-      children: [
-        labelWidget,
-        const SizedBox(width: 10),
-        child,
-      ],
-    ).marginOnly(left: _kContentHSubMargin);
-  }
-  return LayoutBuilder(builder: (context, constraints) {
-    if (constraints.maxWidth < 550) {
-      return Padding(
-        padding: const EdgeInsets.only(left: _kContentHMargin),
-        child: Wrap(
-          spacing: 10,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [labelWidget, child],
-        ),
-      );
-    }
-    return Row(
-      children: [
-        labelWidget,
-        const SizedBox(width: 10),
-        child,
-      ],
-    ).marginOnly(left: _kContentHSubMargin);
-  });
+  return Row(
+    children: [
+      Text(
+        '${translate(label)}: ',
+        style: TextStyle(color: disabledTextColor(context, enabled)),
+      ),
+      SizedBox(
+        width: 10,
+      ),
+      child,
+    ],
+  ).marginOnly(left: _kContentHSubMargin);
 }
 
 Widget _lock(
@@ -3705,9 +3360,6 @@ void changeSocks5Proxy() async {
 
   var isInProgress = false;
   gFFI.dialogManager.show((setState, close, context) {
-    final inlineLabels = isMobile ||
-        (bind.mainGetAppNameSync() == 'SBS Desk' &&
-            MediaQuery.sizeOf(context).width < 550);
     submit() async {
       setState(() {
         proxyMsg = '';
@@ -3745,15 +3397,13 @@ void changeSocks5Proxy() async {
     return CustomAlertDialog(
       title: Text(translate('Socks5/Http(s) Proxy')),
       content: ConstrainedBox(
-        constraints: BoxConstraints(
-          minWidth: bind.mainGetAppNameSync() == 'SBS Desk' ? 0 : 500,
-        ),
+        constraints: const BoxConstraints(minWidth: 500),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                if (!inlineLabels)
+                if (!isMobile)
                   ConstrainedBox(
                     constraints: const BoxConstraints(minWidth: 140),
                     child: Align(
@@ -3783,10 +3433,10 @@ void changeSocks5Proxy() async {
                   child: TextField(
                     decoration: InputDecoration(
                       errorText: proxyMsg.isNotEmpty ? proxyMsg : null,
-                      labelText: inlineLabels ? translate('Server') : null,
+                      labelText: isMobile ? translate('Server') : null,
                       helperText:
-                          inlineLabels ? translate("default_proxy_tip") : null,
-                      helperMaxLines: inlineLabels ? 3 : null,
+                          isMobile ? translate("default_proxy_tip") : null,
+                      helperMaxLines: isMobile ? 3 : null,
                     ),
                     controller: proxyController,
                     autofocus: true,
@@ -3797,7 +3447,7 @@ void changeSocks5Proxy() async {
             ).marginOnly(bottom: 8),
             Row(
               children: [
-                if (!inlineLabels)
+                if (!isMobile)
                   ConstrainedBox(
                       constraints: const BoxConstraints(minWidth: 140),
                       child: Text(
@@ -3808,7 +3458,7 @@ void changeSocks5Proxy() async {
                   child: TextField(
                     controller: userController,
                     decoration: InputDecoration(
-                      labelText: inlineLabels ? translate('Username') : null,
+                      labelText: isMobile ? translate('Username') : null,
                     ),
                     enabled: !isOptFixed,
                   ).workaroundFreezeLinuxMint(),
@@ -3817,7 +3467,7 @@ void changeSocks5Proxy() async {
             ).marginOnly(bottom: 8),
             Row(
               children: [
-                if (!inlineLabels)
+                if (!isMobile)
                   ConstrainedBox(
                       constraints: const BoxConstraints(minWidth: 140),
                       child: Text(
@@ -3828,8 +3478,7 @@ void changeSocks5Proxy() async {
                   child: Obx(() => TextField(
                         obscureText: obscure.value,
                         decoration: InputDecoration(
-                            labelText:
-                                inlineLabels ? translate('Password') : null,
+                            labelText: isMobile ? translate('Password') : null,
                             suffixIcon: IconButton(
                                 onPressed: () => obscure.value = !obscure.value,
                                 icon: Icon(obscure.value

@@ -6,6 +6,7 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/main.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
+import 'package:flutter_hbb/desktop/pages/sbs_chat_window.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 import 'package:window_manager/window_manager.dart';
@@ -33,7 +34,6 @@ class ServerModel with ChangeNotifier {
   bool _fileOk = false;
   bool _clipboardOk = false;
   bool _showElevation = false;
-  int _videoConnCount = 0;
   bool hideCm = false;
   int _connectStatus = 0; // Rendezvous Server status
   String _verificationMethod = "";
@@ -70,8 +70,6 @@ class ServerModel with ChangeNotifier {
   bool get showElevation => _showElevation;
 
   int get connectStatus => _connectStatus;
-
-  int get videoConnCount => _videoConnCount;
 
   String get verificationMethod {
     final index = [
@@ -156,17 +154,8 @@ class ServerModel with ChangeNotifier {
       final connectionStatus =
           jsonDecode(await bind.mainGetConnectStatus()) as Map<String, dynamic>;
       final statusNum = connectionStatus['status_num'] as int;
-      var statusChanged = false;
       if (statusNum != _connectStatus) {
         _connectStatus = statusNum;
-        statusChanged = true;
-      }
-      final videoConnCount = connectionStatus['video_conn_count'];
-      if (videoConnCount is int && videoConnCount != _videoConnCount) {
-        _videoConnCount = videoConnCount;
-        statusChanged = true;
-      }
-      if (statusChanged) {
         notifyListeners();
       }
 
@@ -571,6 +560,13 @@ class ServerModel with ChangeNotifier {
         _clients.add(client);
       }
       _addTab(client);
+      if (isWindows && desktopType == DesktopType.cm && client.authorized &&
+          client.type_() == ClientType.remote && parent.target != null) {
+        final chat = parent.target!.chatModel;
+        final key = MessageKey(client.peerId, client.id);
+        chat.changeCurrentKey(key);
+        SbsChatWindowBridge.open(chat, key, parentWindowId: 0);
+      }
       // remove disconnected
       final index_disconnected = _clients
           .indexWhere((c) => c.disconnected && c.peerId == client.peerId);
@@ -718,6 +714,10 @@ class ServerModel with ChangeNotifier {
   void onClientRemove(Map<String, dynamic> evt) {
     try {
       final id = int.parse(evt['id'] as String);
+      final closingClients = _clients.where((client) => client.id == id);
+      if (closingClients.isNotEmpty && parent.target != null) {
+        SbsChatWindowBridge.end(parent.target!.chatModel, MessageKey(closingClients.first.peerId, id));
+      }
       final close = (evt['close'] as String) == 'true';
       if (_clients.any((c) => c.id == id)) {
         final index = _clients.indexWhere((client) => client.id == id);
@@ -826,7 +826,6 @@ class Client {
   bool isTerminal = false;
   String portForward = "";
   String name = "";
-  String requestReason = "";
   String avatar = "";
   String peerId = ""; // peer user's id,show at app
   bool keyboard = false;
@@ -856,7 +855,6 @@ class Client {
     isTerminal = json['is_terminal'] ?? false;
     portForward = json['port_forward'];
     name = json['name'];
-    requestReason = json['request_reason'] ?? '';
     avatar = json['avatar'] ?? '';
     peerId = json['peer_id'];
     keyboard = json['keyboard'];
@@ -882,7 +880,6 @@ class Client {
     data['is_terminal'] = isTerminal;
     data['port_forward'] = portForward;
     data['name'] = name;
-    data['request_reason'] = requestReason;
     data['avatar'] = avatar;
     data['peer_id'] = peerId;
     data['keyboard'] = keyboard;

@@ -25,25 +25,7 @@ import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../common.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
-import '../widgets/sbs_design_system.dart';
-import '../widgets/sbs_file_transfer_layout.dart';
 import '../widgets/popup_menu.dart';
-
-bool get _useSbsFileManagerTheme => bind.mainGetAppNameSync() == 'SBS Desk';
-Color get _fileManagerAccent =>
-    _useSbsFileManagerTheme ? SbsPalette.primary : MyTheme.accent;
-Color get _fileManagerAccentHover => _useSbsFileManagerTheme
-    ? SbsPalette.primary.withOpacity(.8)
-    : MyTheme.accent80;
-Color get _fileManagerMutedText =>
-    _useSbsFileManagerTheme ? SbsPalette.secondaryText : MyTheme.darkGray;
-Color get _fileManagerSelection =>
-    _useSbsFileManagerTheme ? const Color(0xFF1E3A66) : MyTheme.button;
-Color _fileManagerDisabledText(BuildContext context) => _useSbsFileManagerTheme
-    ? SbsPalette.secondaryText
-    : Theme.of(context).brightness == Brightness.light
-        ? MyTheme.grayBg
-        : MyTheme.darkGray;
 
 /// status of location bar
 enum LocationStatus {
@@ -181,87 +163,27 @@ class _FileManagerPageState extends State<FileManagerPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final page = Overlay(key: _overlayKeyState.key, initialEntries: [
+    return Overlay(key: _overlayKeyState.key, initialEntries: [
       OverlayEntry(builder: (_) {
         return willPopScope(Scaffold(
-          backgroundColor: _useSbsFileManagerTheme
-              ? SbsPalette.background
-              : Theme.of(context).scaffoldBackgroundColor,
-          body: Builder(builder: (context) {
-            final localFiles = dropArea(
-                FileManagerView(model.localController, _ffi, _mouseFocusScope));
-            final remoteFiles = dropArea(FileManagerView(
-                model.remoteController, _ffi, _mouseFocusScope));
-            final transfers = statusList();
-            if (_useSbsFileManagerTheme) {
-              return SbsFileTransferLayout(
-                localFiles: isWeb ? null : localFiles,
-                remoteFiles: remoteFiles,
-                transfers: transfers,
-              );
-            }
-            return Row(children: [
-              if (!isWeb) Flexible(flex: 3, child: localFiles),
-              Flexible(flex: 3, child: remoteFiles),
-              Flexible(flex: 2, child: transfers),
-            ]);
-          }),
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          body: Row(
+            children: [
+              if (!isWeb)
+                Flexible(
+                    flex: 3,
+                    child: dropArea(FileManagerView(
+                        model.localController, _ffi, _mouseFocusScope))),
+              Flexible(
+                  flex: 3,
+                  child: dropArea(FileManagerView(
+                      model.remoteController, _ffi, _mouseFocusScope))),
+              Flexible(flex: 2, child: statusList())
+            ],
+          ),
         ));
       })
     ]);
-    if (!_useSbsFileManagerTheme) return page;
-    final baseTheme = Theme.of(context);
-    return Theme(
-      data: baseTheme.copyWith(
-        brightness: Brightness.dark,
-        primaryColor: SbsPalette.primary,
-        scaffoldBackgroundColor: SbsPalette.background,
-        canvasColor: SbsPalette.background,
-        cardColor: SbsPalette.surface,
-        dividerColor: SbsPalette.outline,
-        hoverColor: SbsPalette.outline.withOpacity(.55),
-        disabledColor: SbsPalette.outline,
-        iconTheme: baseTheme.iconTheme.copyWith(color: SbsPalette.text),
-        textTheme: baseTheme.textTheme.apply(
-          bodyColor: SbsPalette.text,
-          displayColor: SbsPalette.text,
-        ),
-        colorScheme: baseTheme.colorScheme.copyWith(
-          brightness: Brightness.dark,
-          primary: SbsPalette.primary,
-          secondary: SbsPalette.accent,
-          surface: SbsPalette.surface,
-          background: SbsPalette.background,
-          error: SbsPalette.error,
-        ),
-        tabBarTheme: baseTheme.tabBarTheme.copyWith(
-          labelColor: SbsPalette.text,
-          unselectedLabelColor: SbsPalette.secondaryText,
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: SbsPalette.card,
-          hintStyle: const TextStyle(color: SbsPalette.secondaryText),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9),
-            borderSide: const BorderSide(color: SbsPalette.outline),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9),
-            borderSide: const BorderSide(color: SbsPalette.accent),
-          ),
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: SbsPalette.primary,
-            foregroundColor: SbsPalette.text,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-          ),
-        ),
-      ),
-      child: page,
-    );
   }
 
   Widget dropArea(FileManagerView fileView) {
@@ -280,13 +202,10 @@ class _FileManagerPageState extends State<FileManagerPage>
   Widget generateCard(Widget child) {
     return Container(
       decoration: BoxDecoration(
-        color: _useSbsFileManagerTheme
-            ? SbsPalette.card
-            : Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(14),
-        border: _useSbsFileManagerTheme
-            ? Border.all(color: SbsPalette.outline)
-            : null,
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.all(
+          Radius.circular(15.0),
+        ),
       ),
       child: child,
     );
@@ -354,7 +273,7 @@ class _FileManagerPageState extends State<FileManagerPage>
                                 child: Text(status,
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: _fileManagerMutedText,
+                                      color: MyTheme.darkGray,
                                     )).marginOnly(top: 6),
                               ),
                               Offstage(
@@ -386,8 +305,7 @@ class _FileManagerPageState extends State<FileManagerPage>
                                                   style: TextStyle(
                                                     fontSize: 12,
                                                     fontWeight: FontWeight.w300,
-                                                    color:
-                                                        _fileManagerMutedText,
+                                                    color: MyTheme.darkGray,
                                                   ),
                                                 ),
                                             ],
@@ -398,7 +316,7 @@ class _FileManagerPageState extends State<FileManagerPage>
                                   ),
                                   barRadius: Radius.circular(15),
                                   percent: item.percent,
-                                  progressColor: _fileManagerAccent,
+                                  progressColor: MyTheme.accent,
                                   backgroundColor: Theme.of(context).hoverColor,
                                   lineHeight: kDesktopFileTransferRowHeight,
                                 ).paddingSymmetric(vertical: 8),
@@ -420,8 +338,8 @@ class _FileManagerPageState extends State<FileManagerPage>
                                   "assets/refresh.svg",
                                   colorFilter: svgColor(Colors.white),
                                 ),
-                                color: _fileManagerAccent,
-                                hoverColor: _fileManagerAccentHover,
+                                color: MyTheme.accent,
+                                hoverColor: MyTheme.accent80,
                               ),
                             ),
                             MenuButton(
@@ -434,8 +352,8 @@ class _FileManagerPageState extends State<FileManagerPage>
                                 jobController.jobTable.removeAt(index);
                                 jobController.cancelJob(item.id);
                               },
-                              color: _fileManagerAccent,
-                              hoverColor: _fileManagerAccentHover,
+                              color: MyTheme.accent,
+                              hoverColor: MyTheme.accent80,
                             ),
                           ],
                         ).marginAll(12),
@@ -647,7 +565,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                           height: 50,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.all(Radius.circular(8)),
-                            color: _fileManagerAccent,
+                            color: MyTheme.accent,
                           ),
                           padding: EdgeInsets.all(8.0),
                           child: FutureBuilder<String>(
@@ -666,47 +584,10 @@ class _FileManagerViewState extends State<FileManagerView> {
                                   );
                                 }
                               })),
-                      if (_useSbsFileManagerTheme)
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  isLocal
-                                      ? 'ESTE COMPUTADOR'
-                                      : 'COMPUTADOR REMOTO',
-                                  style: const TextStyle(
-                                    color: SbsPalette.accent,
-                                    fontSize: 9,
-                                    letterSpacing: 0.8,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  isLocal
-                                      ? 'Arquivos locais'
-                                      : 'Arquivos do dispositivo conectado',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: SbsPalette.text,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        )
-                      else
-                        Text(isLocal
-                                ? translate("Local Computer")
-                                : translate("Remote Computer"))
-                            .marginOnly(left: 8.0)
+                      Text(isLocal
+                              ? translate("Local Computer")
+                              : translate("Remote Computer"))
+                          .marginOnly(left: 8.0)
                     ],
                   ),
                   preferredSize: Size(double.infinity, 70))
@@ -923,7 +804,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 SvgPicture.asset("assets/folder_new.svg",
-                                    colorFilter: svgColor(_fileManagerAccent)),
+                                    colorFilter: svgColor(MyTheme.accent)),
                                 Text(
                                   translate("Create Folder"),
                                 ).paddingOnly(
@@ -1002,8 +883,8 @@ class _FileManagerViewState extends State<FileManagerView> {
                                 : EdgeInsets.only(right: 10)),
                         backgroundColor: MaterialStateProperty.all(
                           selectedItems.items.isEmpty
-                              ? _fileManagerAccentHover
-                              : _fileManagerAccent,
+                              ? MyTheme.accent80
+                              : MyTheme.accent,
                         ),
                       ),
                       onPressed: () =>
@@ -1061,8 +942,8 @@ class _FileManagerViewState extends State<FileManagerView> {
                               : EdgeInsets.only(right: 10)),
                       backgroundColor: MaterialStateProperty.all(
                         selectedItems.items.isEmpty
-                            ? _fileManagerAccentHover
-                            : _fileManagerAccent,
+                            ? MyTheme.accent80
+                            : MyTheme.accent,
                       ),
                     ),
                     onPressed: SelectedItems.valid(selectedItems.items)
@@ -1079,7 +960,10 @@ class _FileManagerViewState extends State<FileManagerView> {
                             textAlign: TextAlign.right,
                             style: TextStyle(
                               color: selectedItems.items.isEmpty
-                                  ? _fileManagerDisabledText(context)
+                                  ? Theme.of(context).brightness ==
+                                          Brightness.light
+                                      ? MyTheme.grayBg
+                                      : MyTheme.darkGray
                                   : Colors.white,
                             ),
                           )
@@ -1091,7 +975,10 @@ class _FileManagerViewState extends State<FileManagerView> {
                                   "assets/arrow.svg",
                                   colorFilter: svgColor(
                                       selectedItems.items.isEmpty
-                                          ? _fileManagerDisabledText(context)
+                                          ? Theme.of(context).brightness ==
+                                                  Brightness.light
+                                              ? MyTheme.grayBg
+                                              : MyTheme.darkGray
                                           : Colors.white),
                                   alignment: Alignment.bottomRight,
                                 ),
@@ -1100,14 +987,20 @@ class _FileManagerViewState extends State<FileManagerView> {
                         ? SvgPicture.asset(
                             "assets/arrow.svg",
                             colorFilter: svgColor(selectedItems.items.isEmpty
-                                ? _fileManagerDisabledText(context)
+                                ? Theme.of(context).brightness ==
+                                        Brightness.light
+                                    ? MyTheme.grayBg
+                                    : MyTheme.darkGray
                                 : Colors.white),
                           )
                         : Text(
                             translate(isWeb ? 'Download' : 'Receive'),
                             style: TextStyle(
                               color: selectedItems.items.isEmpty
-                                  ? _fileManagerDisabledText(context)
+                                  ? Theme.of(context).brightness ==
+                                          Brightness.light
+                                      ? MyTheme.grayBg
+                                      : MyTheme.darkGray
                                   : Colors.white,
                             ),
                           ),
@@ -1302,14 +1195,14 @@ class _FileManagerViewState extends State<FileManagerView> {
             child: Obx(() => Container(
                 decoration: BoxDecoration(
                   color: selectedItems.items.contains(entry)
-                      ? _fileManagerSelection
+                      ? MyTheme.button
                       : Theme.of(context).cardColor,
                   borderRadius: BorderRadius.all(
                     Radius.circular(5.0),
                   ),
                   border: rightClickEntry.value == entry
                       ? Border.all(
-                          color: _fileManagerAccent,
+                          color: MyTheme.button,
                           width: 1.0,
                         )
                       : null,
@@ -1383,7 +1276,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                                           color: selectedItems.items
                                                   .contains(entry)
                                               ? Colors.white70
-                                              : _fileManagerMutedText,
+                                              : MyTheme.darkGray,
                                         ),
                                       )),
                                 ),
@@ -1410,7 +1303,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                                         color:
                                             selectedItems.items.contains(entry)
                                                 ? Colors.white70
-                                                : _fileManagerMutedText),
+                                                : MyTheme.darkGray),
                                   ),
                                 ),
                                 onTap: onTap,

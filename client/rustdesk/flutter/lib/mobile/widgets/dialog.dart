@@ -81,23 +81,15 @@ void showServerSettingsWithValue(
   RxString idServerMsg = ''.obs;
   RxString relayServerMsg = ''.obs;
   RxString apiServerMsg = ''.obs;
-  RxString keyMsg = ''.obs;
 
   final controllers = [idCtrl, relayCtrl, apiCtrl, keyCtrl];
   final errMsgs = [
     idServerMsg,
     relayServerMsg,
     apiServerMsg,
-    keyMsg,
   ];
 
   dialogManager.show((setState, close, context) {
-    // The Windows client can be used in a narrow, compact window.  The
-    // desktop two-column form leaves the server fields too small there,
-    // making an IP address or key look truncated and easy to save wrongly.
-    final wideLayout =
-        (isDesktop || isWeb) && MediaQuery.sizeOf(context).width >= 560;
-
     Future<bool> submit() async {
       setState(() {
         isInProgress = true;
@@ -119,7 +111,7 @@ void showServerSettingsWithValue(
     Widget buildField(
         String label, TextEditingController controller, String errorMsg,
         {String? Function(String?)? validator, bool autofocus = false}) {
-      if (wideLayout) {
+      if (isDesktop || isWeb) {
         return Row(
           children: [
             SizedBox(
@@ -159,7 +151,7 @@ void showServerSettingsWithValue(
         ],
       ),
       content: ConstrainedBox(
-        constraints: BoxConstraints(minWidth: wideLayout ? 500 : 0),
+        constraints: const BoxConstraints(minWidth: 500),
         child: Form(
           child: Obx(() => Column(
                 mainAxisSize: MainAxisSize.min,
@@ -198,7 +190,7 @@ void showServerSettingsWithValue(
                     ),
                   ),
                   SizedBox(height: 8),
-                  buildField('Key', keyCtrl, keyMsg.value),
+                  buildField('Key', keyCtrl, ''),
                   if (isInProgress)
                     Padding(
                       padding: EdgeInsets.only(top: 8),

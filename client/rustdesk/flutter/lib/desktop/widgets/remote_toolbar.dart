@@ -24,9 +24,7 @@ import '../../common/shared_state.dart';
 import './popup_menu.dart';
 import './kb_layout_type_chooser.dart';
 import 'package:flutter_hbb/utils/scale.dart';
-import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';
-import 'sbs_design_system.dart';
 
 enum _ToolbarEdge { top, right, bottom, left }
 
@@ -327,14 +325,10 @@ class ToolbarState {
 }
 
 class _ToolbarTheme {
-  static bool get isSbsDesk => bind.mainGetAppNameSync() == 'SBS Desk';
-  static Color get blueColor => isSbsDesk ? SbsPalette.primary : MyTheme.button;
-  static Color get hoverBlueColor =>
-      isSbsDesk ? SbsPalette.accent : MyTheme.accent;
-  static Color get inactiveColor =>
-      isSbsDesk ? SbsPalette.secondaryText : Colors.grey[800]!;
-  static Color get hoverInactiveColor =>
-      isSbsDesk ? SbsPalette.outline : Colors.grey[850]!;
+  static const Color blueColor = MyTheme.button;
+  static const Color hoverBlueColor = MyTheme.accent;
+  static Color inactiveColor = const Color(0xFF38232A);
+  static Color hoverInactiveColor = const Color(0xFF572831);
 
   static const Color redColor = Colors.redAccent;
   static const Color hoverRedColor = Colors.red;
@@ -342,29 +336,25 @@ class _ToolbarTheme {
   static const double height = 20.0;
   static const double dividerHeight = 12.0;
 
-  static double get buttonSize => isSbsDesk ? 36 : 32;
-  static double get buttonHMargin => isSbsDesk ? 4 : 2;
-  static double get buttonVMargin => isSbsDesk ? 4 : 6;
-  static double get iconRadius => isSbsDesk ? 10 : 8;
-  static double get elevation => isSbsDesk ? 4 : 3;
+  static const double buttonSize = 32;
+  static const double buttonHMargin = 2;
+  static const double buttonVMargin = 6;
+  static const double iconRadius = 8;
+  static const double elevation = 3;
 
   static double dividerSpaceToAction = isWindows ? 8 : 14;
 
-  static double get menuBorderRadius =>
-      isSbsDesk ? 10 : (isWindows ? 5.0 : 7.0);
-  static EdgeInsets get menuPadding => isSbsDesk
-      ? const EdgeInsets.fromLTRB(8, 10, 8, 10)
-      : (isWindows
-          ? const EdgeInsets.fromLTRB(4, 12, 4, 12)
-          : const EdgeInsets.fromLTRB(6, 14, 6, 14));
-  static double get menuButtonBorderRadius => isSbsDesk ? 8 : 3;
+  static double menuBorderRadius = isWindows ? 5.0 : 7.0;
+  static EdgeInsets menuPadding = isWindows
+      ? EdgeInsets.fromLTRB(4, 12, 4, 12)
+      : EdgeInsets.fromLTRB(6, 14, 6, 14);
+  static const double menuButtonBorderRadius = 3.0;
 
-  static Color borderColor(BuildContext context) => isSbsDesk
-      ? SbsPalette.outline
-      : (MyTheme.color(context).border3 ?? MyTheme.border);
+  static Color borderColor(BuildContext context) =>
+      MyTheme.color(context).border3 ?? MyTheme.border;
 
   static Color? dividerColor(BuildContext context) =>
-      isSbsDesk ? SbsPalette.outline : MyTheme.color(context).divider;
+      MyTheme.color(context).divider;
 
   static MenuStyle defaultMenuStyle(BuildContext context) => MenuStyle(
         side: MaterialStateProperty.all(BorderSide(
@@ -394,54 +384,6 @@ class _ToolbarTheme {
       ),
       child: child,
     );
-  }
-}
-
-class _SbsSessionRouteIndicator extends StatelessWidget {
-  const _SbsSessionRouteIndicator({
-    required this.peerId,
-    required this.isHorizontal,
-  });
-
-  final String peerId;
-  final bool isHorizontal;
-
-  @override
-  Widget build(BuildContext context) {
-    final connection = ConnectionTypeState.find(peerId);
-    return Obx(() {
-      if (!connection.isValid()) return const SizedBox.shrink();
-      final secure = connection.secure.value == ConnectionType.strSecure;
-      final direct = connection.direct.value == ConnectionType.strDirect;
-      final color = secure ? SbsPalette.success : SbsPalette.error;
-      final details = getConnectionText(
-        secure,
-        direct,
-        connection.stream_type.value,
-      );
-      return Tooltip(
-        message: details,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: isHorizontal ? 4 : 0,
-            vertical: isHorizontal ? 0 : 4,
-          ),
-          child: isHorizontal
-              ? SbsStatusPill(label: direct ? 'DIRETA' : 'RELAY', color: color)
-              : SizedBox(
-                  width: _ToolbarTheme.buttonSize,
-                  height: _ToolbarTheme.buttonSize,
-                  child: Icon(
-                    secure
-                        ? Icons.lock_outline_rounded
-                        : Icons.lock_open_rounded,
-                    size: 16,
-                    color: color,
-                  ),
-                ),
-        ),
-      );
-    });
   }
 }
 
@@ -861,36 +803,6 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
   Widget _buildToolbar(
       BuildContext context, _ToolbarEdge edge, bool isHorizontal) {
     final List<Widget> toolbarItems = [];
-    void addSbsGroupDivider() {
-      if (!_ToolbarTheme.isSbsDesk) return;
-      toolbarItems.add(
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: isHorizontal ? 5 : 0,
-            vertical: isHorizontal ? 0 : 5,
-          ),
-          child: Container(
-            width: isHorizontal ? 1 : 18,
-            height: isHorizontal ? 18 : 1,
-            decoration: BoxDecoration(
-              color: SbsPalette.outline,
-              borderRadius: BorderRadius.circular(1),
-            ),
-          ),
-        ),
-      );
-    }
-
-    if (_ToolbarTheme.isSbsDesk) {
-      toolbarItems.add(SbsRemoteSessionIdentity(
-        remoteId: widget.id,
-        isHorizontal: isHorizontal,
-      ));
-      toolbarItems.add(_SbsSessionRouteIndicator(
-        peerId: widget.id,
-        isHorizontal: isHorizontal,
-      ));
-    }
     toolbarItems.add(_PinMenu(state: widget.state));
     toolbarItems.add(Obx(() {
       final privacyModeState = PrivacyModeState.find(widget.id);
@@ -922,7 +834,6 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       }
     }));
 
-    addSbsGroupDivider();
     toolbarItems
         .add(_ControlMenu(id: widget.id, ffi: widget.ffi, state: widget.state));
     toolbarItems.add(_DisplayMenu(
@@ -935,21 +846,13 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     if (widget.ffi.connType == ConnType.defaultConn) {
       toolbarItems.add(_KeyboardMenu(id: widget.id, ffi: widget.ffi));
     }
-    addSbsGroupDivider();
     toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
-    toolbarItems.add(_FileTransferMenu(id: widget.id));
     if (!isWeb) {
       toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
     }
     if (!isWeb) toolbarItems.add(_RecordMenu());
-    addSbsGroupDivider();
-    toolbarItems.add(_CloseMenu(
-      id: widget.id,
-      ffi: widget.ffi,
-      isHorizontal: isHorizontal,
-    ));
-    final toolbarBorderRadius =
-        BorderRadius.all(Radius.circular(_ToolbarTheme.isSbsDesk ? 12 : 4.0));
+    toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
+    final toolbarBorderRadius = BorderRadius.all(Radius.circular(4.0));
     // innerAxis: how the toolbar icons themselves flow.
     // outerAxis: how the toolbar block and the handle stack against each other
     // (perpendicular to the dock edge, so the handle hangs off the interior face).
@@ -962,13 +865,11 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       elevation: _ToolbarTheme.elevation,
       shadowColor: MyTheme.color(context).shadow,
       borderRadius: toolbarBorderRadius,
-      color: _ToolbarTheme.isSbsDesk
-          ? SbsPalette.surface
-          : Theme.of(context)
-              .menuBarTheme
-              .style
-              ?.backgroundColor
-              ?.resolve(MaterialState.values.toSet()),
+      color: Theme.of(context)
+          .menuBarTheme
+          .style
+          ?.backgroundColor
+          ?.resolve(MaterialState.values.toSet()),
       child: SingleChildScrollView(
         scrollDirection: innerAxis,
         child: Theme(
@@ -2916,26 +2817,6 @@ class _KeyboardMenu extends StatelessWidget {
   }
 }
 
-class _FileTransferMenu extends StatelessWidget {
-  const _FileTransferMenu({required this.id});
-
-  final String id;
-
-  @override
-  Widget build(BuildContext context) {
-    if (isWeb || !isDesktop) return const Offstage();
-    return _IconMenuButton(
-      assetName: 'assets/file_transfer.svg',
-      tooltip: 'Transferir arquivos',
-      onPressed: () async {
-        await rustDeskWinManager.newFileTransfer(id);
-      },
-      color: _ToolbarTheme.blueColor,
-      hoverColor: _ToolbarTheme.hoverBlueColor,
-    );
-  }
-}
-
 class _ChatMenu extends StatefulWidget {
   final String id;
   final FFI ffi;
@@ -3121,38 +3002,14 @@ class _RecordMenu extends StatelessWidget {
 class _CloseMenu extends StatelessWidget {
   final String id;
   final FFI ffi;
-  final bool isHorizontal;
-  const _CloseMenu({
-    Key? key,
-    required this.id,
-    required this.ffi,
-    required this.isHorizontal,
-  }) : super(key: key);
+  const _CloseMenu({Key? key, required this.id, required this.ffi})
+      : super(key: key);
 
   @override
   Widget build(BuildContext context) {
-    final isSbsDesk = _ToolbarTheme.isSbsDesk;
     return _IconMenuButton(
-      assetName: isSbsDesk ? null : 'assets/close.svg',
-      icon: isSbsDesk
-          ? isHorizontal
-              ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const Icon(Icons.call_end_rounded,
-                      color: Colors.white, size: 16),
-                  const SizedBox(width: 5),
-                  const Text(
-                    'Desconectar',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ])
-              : const Icon(Icons.call_end_rounded,
-                  color: Colors.white, size: 18)
-          : null,
-      tooltip: isSbsDesk ? 'Encerrar sessão remota' : 'Close',
+      assetName: 'assets/close.svg',
+      tooltip: 'Close',
       onPressed: () async {
         if (await showConnEndAuditDialogCloseCanceled(ffi: ffi)) {
           return;
@@ -3161,7 +3018,6 @@ class _CloseMenu extends StatelessWidget {
       },
       color: _ToolbarTheme.redColor,
       hoverColor: _ToolbarTheme.hoverRedColor,
-      width: isSbsDesk && isHorizontal ? 92 : null,
     );
   }
 }
@@ -3707,16 +3563,16 @@ class _DraggableShowHideState extends State<_DraggableShowHide> {
     final isFullscreen = stateGlobal.fullscreen;
     const double iconSize = 20;
 
-    buttonWrapper(VoidCallback? onPressed, Widget child, {Color? hoverColor}) {
+    buttonWrapper(VoidCallback? onPressed, Widget child,
+        {Color hoverColor = _ToolbarTheme.blueColor}) {
       final bgColor = buttonStyle.backgroundColor?.resolve({});
-      final resolvedHoverColor = hoverColor ?? _ToolbarTheme.blueColor;
       return TextButton(
         onPressed: onPressed,
         child: child,
         style: buttonStyle.copyWith(
           backgroundColor: MaterialStateProperty.resolveWith((states) {
             if (states.contains(MaterialState.hovered)) {
-              return (bgColor ?? resolvedHoverColor).withOpacity(0.15);
+              return (bgColor ?? hoverColor).withOpacity(0.15);
             }
             return bgColor;
           }),

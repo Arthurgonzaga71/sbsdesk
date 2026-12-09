@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
+import 'package:flutter_hbb/common/widgets/sbs_compact_scope.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/peer_tab_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -96,6 +97,9 @@ class _PeerCardState extends State<_PeerCard>
 
   Widget _buildLandscape() {
     final peer = super.widget.peer;
+    if (SbsCompactScope.isActive(context) && peerCardUiType.value == PeerUiType.grid) {
+      return gestureDetector(child: _buildCompactPeer(peer));
+    }
     var deco = Rx<BoxDecoration?>(
       BoxDecoration(
         border: Border.all(color: Colors.transparent, width: _borderWidth),
@@ -127,6 +131,45 @@ class _PeerCardState extends State<_PeerCard>
           child: Obx(() => peerCardUiType.value == PeerUiType.grid
               ? _buildPeerCard(context, peer, deco)
               : _buildPeerTile(context, peer, deco))),
+    );
+  }
+
+  Widget _buildCompactPeer(Peer peer) {
+    final selected = Provider.of<PeerTabModel>(context).isPeerSelected(peer.id);
+    hideUsernameOnCard ??=
+        bind.mainGetBuildinOption(key: kHideUsernameOnCard) == 'Y';
+    final name = hideUsernameOnCard == true
+        ? peer.hostname
+        : [peer.username, peer.hostname].where((part) => part.isNotEmpty).join('@');
+    final displayName = peer.alias.isNotEmpty ? peer.alias : name;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E2228),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: selected ? const Color(0xFFD71936) : const Color(0xFF30343B)),
+      ),
+      child: Row(children: [
+        getPlatformImage(peer.platform, size: 36),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center, children: [
+            Tooltip(message: displayName, child: Text(
+              displayName.isEmpty ? formatID(peer.id) : displayName,
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13))),
+            const SizedBox(height: 3),
+            Row(children: [
+              Icon(Icons.circle, size: 8, color: peer.online ? const Color(0xFF22C55E) : const Color(0xFF9CA3AF)),
+              const SizedBox(width: 5),
+              Text(translate(peer.online ? 'Online' : 'Offline'),
+                style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            ]),
+            Text(formatID(peer.id), maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          ])),
+        checkBoxOrActionMoreLandscape(peer, isTile: false),
+      ]),
     );
   }
 

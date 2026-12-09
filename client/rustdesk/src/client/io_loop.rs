@@ -1720,6 +1720,15 @@ impl<T: InvokeUiSession> Remote<T> {
                             .ok();
                     } else {
                         let video_queue = thread.video_queue.read().unwrap();
+                        if video_queue.len() >= 8 {
+                            hbb_common::throttled_log!(
+                                Duration::from_secs(10),
+                                warn,
+                                "Video decode backlog: {} of {} frames",
+                                video_queue.len(),
+                                video_queue.capacity()
+                            );
+                        }
                         if video_queue.force_push(vf).is_some() {
                             drop(video_queue);
                             self.handler.refresh_video(display as _);

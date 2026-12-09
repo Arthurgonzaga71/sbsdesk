@@ -15,16 +15,16 @@ import '../../common.dart';
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/toolbar.dart';
 import '../../models/model.dart';
+import '../../models/chat_model.dart';
+import 'sbs_chat_window.dart';
 import '../../models/input_model.dart';
 import '../../models/platform_model.dart';
 import '../../models/shortcut_model.dart';
 import '../../common/shared_state.dart';
 import '../../utils/image.dart';
 import '../widgets/remote_toolbar.dart';
-import '../widgets/sbs_design_system.dart';
 import '../widgets/kb_layout_type_chooser.dart';
 import '../widgets/tabbar_widget.dart';
-import '../models/sbs_session_history.dart';
 import 'macos_full_screen_focus_recovery.dart';
 
 import 'package:flutter_hbb/native/custom_cursor.dart'
@@ -125,14 +125,6 @@ class _RemotePageState extends State<RemotePage>
   // Debounce timer for pointer lock center updates during window events.
   // Uses kDefaultPointerLockCenterThrottleMs from consts.dart for the duration.
   Timer? _pointerLockCenterDebounceTimer;
-  bool _sbsHistoryEnabled = false;
-  bool _sbsHistoryStarted = false;
-  Future<SbsSessionHistory>? _sbsHistoryFuture;
-  Future<void>? _sbsHistoryRecordFuture;
-  SbsSessionHistory? _sbsHistory;
-  Timer? _sbsConnectionFeedbackTimer;
-  final RxBool _sbsConnectionTimedOut = false.obs;
-  Worker? _sbsImageWaitWorker;
 
   // We need `_instanceIdOnEnterOrLeaveImage4Toolbar` together with `_onEnterOrLeaveImage4Toolbar`
   // to identify the toolbar instance and its callback function.
@@ -161,18 +153,6 @@ class _RemotePageState extends State<RemotePage>
   void initState() {
     super.initState();
     _ffi = FFI(widget.sessionId);
-    _sbsHistoryEnabled = isWindows &&
-        bind.mainGetAppNameSync() == 'SBS Desk' &&
-        _ffi.connType == ConnType.defaultConn;
-    _startSbsConnectionFeedbackTimer();
-    _sbsImageWaitWorker = ever(_ffi.ffiModel.waitForFirstImage, (waiting) {
-      if (waiting == true) {
-        _startSbsConnectionFeedbackTimer();
-      } else {
-        _sbsConnectionFeedbackTimer?.cancel();
-        _sbsConnectionTimedOut.value = false;
-      }
-    });
     if (isMacOS) {
       // SchedulerBinding.instance.lifecycleState is null in the first connection in a new window.
       _macOSLifecycleState = SchedulerBinding.instance.lifecycleState;
@@ -182,9 +162,11 @@ class _RemotePageState extends State<RemotePage>
     }
     Get.put<FFI>(_ffi, tag: widget.id);
     _ffi.imageModel.addCallbackOnFirstImage((String peerId) {
-      _sbsConnectionFeedbackTimer?.cancel();
-      _sbsConnectionTimedOut.value = false;
-      _recordSbsSessionStarted(peerId);
+      if (isWindows) {
+        final key = MessageKey(peerId, ChatModel.clientModeID);
+        _ffi.chatModel.changeCurrentKey(key);
+        SbsChatWindowBridge.open(_ffi.chatModel, key, parentWindowId: stateGlobal.windowId);
+      }
       _ffi.canvasModel.activateLocalCursor();
       showKBLayoutTypeChooserIfNeeded(
           _ffi.ffiModel.pi.platform, _ffi.dialogManager);
@@ -217,10 +199,8 @@ class _RemotePageState extends State<RemotePage>
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
-      if (bind.mainGetAppNameSync() != 'SBS Desk') {
-        _ffi.dialogManager
-            .showLoading(translate('Connecting...'), onCancel: closeConnection);
-      }
+      _ffi.dialogManager
+          .showLoading(translate('Connecting...'), onCancel: closeConnection);
     });
     WakelockManager.enable(_uniqueKey);
 
@@ -265,24 +245,6 @@ class _RemotePageState extends State<RemotePage>
     if (_ffi.ffiModel.pi.isSet.value) {
       unawaited(_normalizeWaylandKeyboardModeIfNeeded());
     }
-  }
-
-  void _startSbsConnectionFeedbackTimer() {
-    _sbsConnectionFeedbackTimer?.cancel();
-    _sbsConnectionTimedOut.value = false;
-    _sbsConnectionFeedbackTimer = Timer(const Duration(seconds: 30), () {
-      if (mounted && !_hasSbsRemoteImage) {
-        _sbsConnectionTimedOut.value = true;
-      }
-    });
-  }
-
-  bool get _hasSbsRemoteImage =>
-      _ffi.imageModel.useTextureRender || _ffi.imageModel.image != null;
-
-  void _retrySbsConnection({required bool forceRelay}) {
-    _startSbsConnectionFeedbackTimer();
-    _ffi.ffiModel.reconnect(_ffi.dialogManager, sessionId, forceRelay);
   }
 
   Future<void> _normalizeWaylandKeyboardModeIfNeeded() async {
@@ -502,29 +464,6 @@ class _RemotePageState extends State<RemotePage>
     );
   }
 
-  void _recordSbsSessionStarted(String peerId) {
-    if (!_sbsHistoryEnabled || _sbsHistoryStarted) return;
-    _sbsHistoryStarted = true;
-    final startedAt = DateTime.now().toUtc();
-    final alias = bind.mainGetPeerOptionSync(id: peerId, key: 'alias');
-    final peerName = alias.isNotEmpty ? alias : peerId;
-    _sbsHistoryRecordFuture = () async {
-      try {
-        final history =
-            await (_sbsHistoryFuture ??= SbsSessionHistory.forCurrentUser());
-        _sbsHistory = history;
-        await history.recordStarted(
-          sessionId: sessionId.toString(),
-          peerId: peerId,
-          peerName: peerName,
-          startedAt: startedAt,
-        );
-      } catch (e) {
-        debugPrint('SBS Desk: failed to record session start: $e');
-      }
-    }();
-  }
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
@@ -720,22 +659,7 @@ class _RemotePageState extends State<RemotePage>
 
   @override
   Future<void> dispose() async {
-    _sbsConnectionFeedbackTimer?.cancel();
-    _sbsConnectionFeedbackTimer = null;
-    _sbsImageWaitWorker?.dispose();
-    _sbsImageWaitWorker = null;
     final closeSession = closeSessionOnDispose.remove(widget.id) ?? true;
-    if (closeSession && _sbsHistoryEnabled && _sbsHistoryStarted) {
-      try {
-        await _sbsHistoryRecordFuture;
-        await _sbsHistory?.recordEnded(
-          sessionId: sessionId.toString(),
-          endedAt: DateTime.now().toUtc(),
-        );
-      } catch (e) {
-        debugPrint('SBS Desk: failed to record session end: $e');
-      }
-    }
 
     // https://github.com/flutter/flutter/issues/64935
     if (isMacOS) {
@@ -878,123 +802,6 @@ class _RemotePageState extends State<RemotePage>
               _ffi.ffiModel.pi.isSet.isFalse ? emptyOverlay() : Offstage(),
             ],
           ),
-          Obx(() {
-            final peerReady = _ffi.ffiModel.pi.isSet.isTrue;
-            final imageReady = peerReady &&
-                _ffi.ffiModel.waitForFirstImage.isFalse &&
-                _hasSbsRemoteImage;
-            if (imageReady) return const Offstage();
-            return Positioned.fill(
-              child: ColoredBox(
-                color: SbsPalette.background,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: SbsCard(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Obx(() => _sbsConnectionTimedOut.isTrue
-                              ? const Icon(Icons.cloud_off_rounded,
-                                  color: SbsPalette.warning, size: 42)
-                              : const CircularProgressIndicator(
-                                  color: SbsPalette.text, strokeWidth: 2.5)),
-                          const SizedBox(height: 20),
-                          Text(
-                            _sbsConnectionTimedOut.isTrue
-                                ? peerReady
-                                    ? 'Conectado, mas a imagem não chegou'
-                                    : 'Não foi possível conectar ao computador'
-                                : peerReady
-                                    ? _ffi.ffiModel.waitForFirstImage.isFalse
-                                        ? 'Aguardando imagem do computador'
-                                        : 'Recebendo a tela remota'
-                                    : 'Conectando ao computador',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: SbsPalette.text,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _sbsConnectionTimedOut.isTrue
-                                ? peerReady
-                                    ? 'A conexão foi estabelecida, mas o SBS Desk ainda não recebeu uma imagem renderizável. Tente novamente pelo relay ou confira se o computador remoto tem uma tela ativa.'
-                                    : 'Confira o ID, se o SBS Desk está aberto no outro computador e se os dois usam o mesmo servidor SBS.'
-                                : 'ID ${widget.id} · A imagem aparecerá quando o primeiro quadro puder ser exibido.',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: SbsPalette.secondaryText,
-                              fontSize: 12,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Obx(() => _sbsConnectionTimedOut.isTrue
-                              ? Wrap(
-                                  alignment: WrapAlignment.center,
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    OutlinedButton.icon(
-                                      onPressed: () => _retrySbsConnection(
-                                          forceRelay: false),
-                                      icon: const Icon(Icons.refresh_rounded,
-                                          size: 16),
-                                      label: const Text('Tentar novamente'),
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: SbsPalette.text,
-                                        side: const BorderSide(
-                                            color: SbsPalette.outline),
-                                      ),
-                                    ),
-                                    OutlinedButton.icon(
-                                      onPressed: () =>
-                                          _retrySbsConnection(forceRelay: true),
-                                      icon: const Icon(Icons.hub_rounded,
-                                          size: 16),
-                                      label: const Text('Tentar pelo relay'),
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: SbsPalette.text,
-                                        side: const BorderSide(
-                                            color: SbsPalette.outline),
-                                      ),
-                                    ),
-                                    TextButton.icon(
-                                      onPressed: () =>
-                                          closeConnection(id: widget.id),
-                                      icon: const Icon(Icons.close_rounded,
-                                          size: 16),
-                                      label: const Text('Fechar'),
-                                      style: TextButton.styleFrom(
-                                        foregroundColor:
-                                            SbsPalette.secondaryText,
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              : OutlinedButton.icon(
-                                  onPressed: () =>
-                                      closeConnection(id: widget.id),
-                                  icon:
-                                      const Icon(Icons.close_rounded, size: 16),
-                                  label: const Text('Cancelar conexão'),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: SbsPalette.text,
-                                    side: const BorderSide(
-                                        color: SbsPalette.outline),
-                                  ),
-                                )),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }),
         ],
       );
     }

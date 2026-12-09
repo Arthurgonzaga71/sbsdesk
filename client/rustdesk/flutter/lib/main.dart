@@ -8,17 +8,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/widgets/overlay.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
-import 'package:flutter_hbb/desktop/utils/sbs_window_layout.dart';
 import 'package:flutter_hbb/desktop/pages/install_page.dart';
 import 'package:flutter_hbb/desktop/pages/server_page.dart';
+import 'package:flutter_hbb/desktop/pages/sbs_chat_window.dart';
 import 'package:flutter_hbb/desktop/screen/desktop_file_transfer_screen.dart';
 import 'package:flutter_hbb/desktop/screen/desktop_view_camera_screen.dart';
 import 'package:flutter_hbb/desktop/screen/desktop_port_forward_screen.dart';
 import 'package:flutter_hbb/desktop/screen/desktop_remote_screen.dart';
 import 'package:flutter_hbb/desktop/screen/desktop_terminal_screen.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
-import 'package:flutter_hbb/desktop/widgets/sbs_design_system.dart';
-import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -42,10 +40,6 @@ Future<void> main(List<String> args) async {
   earlyAssert();
   WidgetsFlutterBinding.ensureInitialized();
 
-  if (args.isNotEmpty && args.first == 'multi_window') {
-    _writeSbsRemoteWindowDiagnostic('multi-window entry');
-  }
-
   debugPrint("launch args: $args");
   kBootArgs = List.from(args);
 
@@ -64,13 +58,16 @@ Future<void> main(List<String> args) async {
         ? <String, dynamic>{}
         : jsonDecode(args[2]) as Map<String, dynamic>;
     int type = argument['type'] ?? -1;
-    _writeSbsRemoteWindowDiagnostic(
-        'payload type=$type (${argument['type']?.runtimeType}); keys=${argument.keys.toList()}');
+    if (type == sbsChatWindowType) {
+      runApp(MaterialApp(debugShowCheckedModeBanner: false, theme: ThemeData.dark(),
+        home: SbsChatWindow(windowId: kWindowId!, parentId: argument['parentId'] as int,
+          peerId: argument['peerId'] as String)));
+      return;
+    }
     // to-do: No need to parse window id ?
     // Because stateGlobal.windowId is a global value.
     argument['windowId'] = kWindowId;
     kWindowType = type.windowType;
-    _writeSbsRemoteWindowDiagnostic('mapped window type=$kWindowType');
     switch (kWindowType) {
       case WindowType.RemoteDesktop:
         desktopType = DesktopType.remote;
@@ -160,31 +157,17 @@ void runMainApp(bool startService) async {
   }
 
   // Set window option.
-  final isSbsDesk =
-      bind.mainGetAppNameSync() == 'SBS Desk' && !bind.isIncomingOnly();
   WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
-      isMainWindow: true,
-      size: isSbsDesk ? const Size(370, 650) : null,
-      center: isSbsDesk,
-      alwaysOnTop: alwaysOnTop);
+      isMainWindow: true, alwaysOnTop: alwaysOnTop);
   windowManager.waitUntilReadyToShow(windowOptions, () async {
-    if (!bind.isIncomingOnly()) {
-      await windowManager.setMinimumSize(
-          isSbsDesk ? const Size(370, 650) : const Size(1024, 680));
-      if (isSbsDesk) {
-        await windowManager.setMaximumSize(const Size(370, 650));
-        await windowManager.setMaximizable(false);
-      }
-    }
     // Restore the location of the main window before window hide or show.
     await restoreWindowPosition(WindowType.Main);
-    if (isSbsDesk) {
-      await windowManager.unmaximize();
-      await windowManager.setFullScreen(false);
-      await resizeSbsWindowToCurrentMonitor(
-        preferredSize: const Size(370, 650),
-        minimumSize: const Size(370, 650),
-      );
+    if (isWindows) {
+      await windowManager.setResizable(true);
+      await windowManager.setMaximizable(false);
+      await windowManager.setMinimumSize(const Size(336, 605));
+      await windowManager.setMaximumSize(const Size(336, 605));
+      await windowManager.setSize(const Size(336, 605));
     }
     // Check the startup argument, if we successfully handle the argument, we keep the main window hidden.
     final handledByUniLinks = await initUniLinks();
@@ -198,12 +181,9 @@ void runMainApp(bool startService) async {
       rustDeskWinManager.registerActiveWindow(kWindowMainId);
     }
     windowManager.setOpacity(1);
-    windowManager.setTitle(getWindowName());
-    if (isSbsDesk && isWindows && !kUseCompatibleUiMode) {
-      WindowController.fromWindowId(kMainWindowId).showTitleBar(false);
-    }
+    windowManager.setTitle(isWindows ? 'SBSDesk' : getWindowName());
     // Do not use `windowManager.setResizable()` here.
-    setResizable(!bind.isIncomingOnly() && !isSbsDesk);
+    if (!isWindows) setResizable(!bind.isIncomingOnly());
   });
 }
 
@@ -223,14 +203,7 @@ void runMultiWindow(
   Map<String, dynamic> argument,
   String appType,
 ) async {
-  final isSbsRemoteWindow = appType == kAppTypeDesktopRemote;
-  if (isSbsRemoteWindow) {
-    _writeSbsRemoteWindowDiagnostic('runMultiWindow entered');
-  }
   await initEnv(appType);
-  if (isSbsRemoteWindow) {
-    _writeSbsRemoteWindowDiagnostic('initEnv completed');
-  }
   final title = getWindowName();
   // set prevent close to true, we handle close event manually
   WindowController.fromWindowId(kWindowId!).setPreventClose(true);
@@ -268,7 +241,6 @@ void runMultiWindow(
       break;
     default:
       // no such appType
-      _writeSbsRemoteWindowDiagnostic('no matching multi-window app type');
       exit(0);
   }
   _runApp(
@@ -276,17 +248,6 @@ void runMultiWindow(
     widget,
     MyTheme.currentThemeMode(),
   );
-  if (isSbsRemoteWindow) {
-    _writeSbsRemoteWindowDiagnostic('remote widget passed to runApp');
-    FlutterError.onError = (details) {
-      _writeSbsRemoteWindowDiagnostic(
-          'FlutterError: ${details.exceptionAsString()}\n${details.stack}');
-      FlutterError.presentError(details);
-    };
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _writeSbsRemoteWindowDiagnostic('remote first frame callback');
-    });
-  }
   // we do not hide titlebar on win7 because of the frame overflow.
   if (kUseCompatibleUiMode) {
     WindowController.fromWindowId(kWindowId!).showTitleBar(true);
@@ -333,23 +294,6 @@ void runMultiWindow(
   }
   // show window from hidden status
   WindowController.fromWindowId(kWindowId!).show();
-  if (isSbsRemoteWindow) {
-    _writeSbsRemoteWindowDiagnostic('remote window shown');
-  }
-}
-
-void _writeSbsRemoteWindowDiagnostic(String message) {
-  try {
-    final path =
-        '${Directory.systemTemp.path}${Platform.pathSeparator}sbsdesk-remote-window.log';
-    File(path).writeAsStringSync(
-      '${DateTime.now().toIso8601String()} $message\n',
-      mode: FileMode.append,
-      flush: true,
-    );
-  } catch (_) {
-    // Diagnostics must never interrupt a remote connection.
-  }
 }
 
 void runConnectionManagerScreen() async {
@@ -426,15 +370,14 @@ void _runApp(
   ThemeMode themeMode,
 ) {
   final botToastBuilder = BotToastInit();
-  final isSbsDesk = bind.mainGetAppNameSync() == 'SBS Desk';
   runApp(RefreshWrapper(
     builder: (context) => GetMaterialApp(
       navigatorKey: globalKey,
       debugShowCheckedModeBanner: false,
       title: title,
-      theme: isSbsDesk ? _sbsTheme() : MyTheme.lightTheme,
-      darkTheme: isSbsDesk ? _sbsTheme() : MyTheme.darkTheme,
-      themeMode: isSbsDesk ? ThemeMode.light : themeMode,
+      theme: MyTheme.lightTheme,
+      darkTheme: MyTheme.darkTheme,
+      themeMode: themeMode,
       home: home,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
@@ -454,25 +397,6 @@ void _runApp(
     ),
   ));
 }
-
-ThemeData _sbsTheme() => SbsPalette.theme.copyWith(
-      extensions: <ThemeExtension<dynamic>>[
-        const ColorThemeExtension(
-          border: SbsPalette.outline,
-          border2: SbsPalette.outline,
-          border3: SbsPalette.outline,
-          highlight: SbsPalette.surface,
-          drag_indicator: SbsPalette.primary,
-          shadow: SbsPalette.card,
-          errorBannerBg: SbsPalette.card,
-          me: SbsPalette.success,
-          toastBg: SbsPalette.primary,
-          toastText: SbsPalette.background,
-          divider: SbsPalette.outline,
-        ),
-        TabbarTheme.light,
-      ],
-    );
 
 void runInstallPage() async {
   await windowManager.ensureInitialized();
@@ -495,8 +419,7 @@ WindowOptions getHiddenTitleBarWindowOptions(
     bool? alwaysOnTop}) {
   var defaultTitleBarStyle = TitleBarStyle.hidden;
   // we do not hide titlebar on win7 because of the frame overflow.
-  if (kUseCompatibleUiMode &&
-      !(isMainWindow && bind.mainGetAppNameSync() == 'SBS Desk')) {
+  if (kUseCompatibleUiMode) {
     defaultTitleBarStyle = TitleBarStyle.normal;
   }
   return WindowOptions(
@@ -519,7 +442,6 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.window.onPlatformBrightnessChanged = () {
-      if (bind.mainGetAppNameSync() == 'SBS Desk') return;
       final userPreference = MyTheme.getThemeModePreference();
       if (userPreference != ThemeMode.system) return;
       WidgetsBinding.instance.handlePlatformBrightnessChanged();
@@ -590,15 +512,9 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           title: isWeb
               ? '${bind.mainGetAppNameSync()} Web Client V2 (Preview)'
               : bind.mainGetAppNameSync(),
-          theme: bind.mainGetAppNameSync() == 'SBS Desk'
-              ? _sbsTheme()
-              : MyTheme.lightTheme,
-          darkTheme: bind.mainGetAppNameSync() == 'SBS Desk'
-              ? _sbsTheme()
-              : MyTheme.darkTheme,
-          themeMode: bind.mainGetAppNameSync() == 'SBS Desk'
-              ? ThemeMode.light
-              : MyTheme.currentThemeMode(),
+          theme: MyTheme.lightTheme,
+          darkTheme: MyTheme.darkTheme,
+          themeMode: MyTheme.currentThemeMode(),
           home: isDesktop
               ? const DesktopTabPage()
               : isWeb

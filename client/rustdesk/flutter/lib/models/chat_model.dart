@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
+import 'package:flutter_hbb/desktop/pages/sbs_chat_window.dart';
 import 'package:flutter_hbb/desktop/widgets/windows_cm_window_position.dart';
 import 'package:flutter_hbb/mobile/pages/home_page.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -33,11 +34,11 @@ class MessageKey {
   bool operator ==(other) {
     return other is MessageKey &&
         other.peerId == peerId &&
-        other.isOut == isOut;
+        other.connId == connId;
   }
 
   @override
-  int get hashCode => peerId.hashCode ^ isOut.hashCode;
+  int get hashCode => Object.hash(peerId, connId);
 }
 
 class MessageBody {
@@ -67,6 +68,7 @@ class ChatModel with ChangeNotifier {
   final Rx<VoiceCallStatus> _voiceCallStatus = Rx(VoiceCallStatus.notStarted);
   final RxBool _softKeyboardRequested = false.obs;
   bool _usingPhysicalChatInput = false;
+  Timer? _chatFocusTimer;
 
   Rx<VoiceCallStatus> get voiceCallStatus => _voiceCallStatus;
   RxBool get softKeyboardRequested => _softKeyboardRequested;
@@ -84,8 +86,10 @@ class ChatModel with ChangeNotifier {
 
   @override
   void dispose() {
+    _chatFocusTimer?.cancel();
     inputNode.removeListener(_updateChatInputControl);
     _restoreChatInputControl();
+    inputNode.dispose();
     textController.dispose();
     super.dispose();
   }
@@ -128,11 +132,12 @@ class ChatModel with ChangeNotifier {
     sessionId = parent.target!.sessionId;
     inputNode = FocusNode(
       onKey: (_, event) {
-        bool isShiftPressed = event.isKeyPressed(LogicalKeyboardKey.shiftLeft);
+        bool isShiftPressed = event.isKeyPressed(LogicalKeyboardKey.shiftLeft) ||
+            event.isKeyPressed(LogicalKeyboardKey.shiftRight);
         bool isEnterPressed = event.isKeyPressed(LogicalKeyboardKey.enter);
 
         // don't send empty messages
-        if (isEnterPressed && isEnterPressed && textController.text.isEmpty) {
+        if (isEnterPressed && !isShiftPressed && textController.text.trim().isEmpty) {
           return KeyEventResult.handled;
         }
 
@@ -259,6 +264,10 @@ class ChatModel with ChangeNotifier {
           chatWindowOverlayEntry == null);
 
   toggleChatOverlay({Offset? chatInitPos, bool requestSoftKeyboard = true}) {
+    if (isWindows && !isConnManager && _currentKey.peerId.isNotEmpty) {
+      SbsChatWindowBridge.open(this, _currentKey, parentWindowId: stateGlobal.windowId, activate: true);
+      return;
+    }
     if (_isChatOverlayHide()) {
       if (!isMobile) gFFI.invokeMethod("enable_soft_keyboard", true);
       if (!(isDesktop || isWebDesktop)) {
@@ -353,7 +362,7 @@ class ChatModel with ChangeNotifier {
       peerName = parent.target?.ffiModel.pi.username;
     } else {
       peerName = parent.target?.serverModel.clients
-          .firstWhereOrNull((client) => client.peerId == key.peerId)
+          .firstWhereOrNull((client) => client.id == key.connId)
           ?.name;
     }
     if (!_messages.containsKey(key)) {
@@ -378,10 +387,8 @@ class ChatModel with ChangeNotifier {
       debugPrint("Failed to receive msg, session state is null");
       return;
     }
+    if (session.closed) return;
     if (text.isEmpty) return;
-    if (desktopType == DesktopType.cm) {
-      await showCmWindow();
-    }
     String? peerId;
     if (id == clientModeID) {
       peerId = session.id;
@@ -394,15 +401,22 @@ class ChatModel with ChangeNotifier {
       debugPrint("Failed to receive msg, peerId is null");
       return;
     }
-
+    if (isConnManager) {
+      final client = session.serverModel.clients.firstWhereOrNull((e) => e.id == id);
+      if (client == null || !client.authorized || client.disconnected) return;
+    }
     final messagekey = MessageKey(peerId, id);
+    final separateWindow = isWindows && SbsChatWindowBridge.manages(this, messagekey);
+    if (desktopType == DesktopType.cm && !separateWindow) {
+      await showCmWindow();
+    }
 
     // mobile: first message show overlay icon
     if (!isDesktop && chatIconOverlayEntry == null) {
       showChatIconOverlay();
     }
     // show chat page
-    await showChatPage(messagekey);
+    if (!separateWindow) await showChatPage(messagekey);
     late final ChatUser chatUser;
     if (id == clientModeID) {
       chatUser = ChatUser(
@@ -410,7 +424,7 @@ class ChatModel with ChangeNotifier {
         id: peerId,
       );
 
-      if (isDesktop) {
+      if (isDesktop && !separateWindow) {
         if (Get.isRegistered<DesktopTabController>()) {
           DesktopTabController tabController = Get.find<DesktopTabController>();
           var index = tabController.state.value.tabs
@@ -439,7 +453,7 @@ class ChatModel with ChangeNotifier {
         debugPrint("Failed to receive msg, client is null");
         return;
       }
-      if (isDesktop) {
+      if (isDesktop && !separateWindow) {
         windowOnTop(null);
         // disable auto jumpTo other tab when hasFocus, and mark unread message
         final currentSelectedTab =
@@ -449,7 +463,7 @@ class ChatModel with ChangeNotifier {
         } else {
           parent.target?.serverModel.jumpTo(id);
         }
-      } else {
+      } else if (!isDesktop) {
         if (HomePage.homeKey.currentState?.isChatPageCurrentTab != true ||
             _currentKey != messagekey) {
           client.unreadChatMessageCount.value += 1;
@@ -471,12 +485,21 @@ class ChatModel with ChangeNotifier {
 
   send(ChatMessage message) {
     String trimmedText = message.text.trim();
-    if (trimmedText.isEmpty) {
+    if (trimmedText.isEmpty || trimmedText.length > 4096) {
+      return;
+    }
+    final session = parent.target;
+    if (session == null || session.closed || _currentKey.peerId.isEmpty) return;
+    if (isConnManager) {
+      final client = session.serverModel.clients
+          .firstWhereOrNull((client) => client.id == _currentKey.connId);
+      if (client == null || !client.authorized || client.disconnected) return;
+    } else if (isDesktop && _currentKey.connId != clientModeID) {
       return;
     }
     message.text = trimmedText;
     insertMessage(_currentKey, message);
-    if (_currentKey.connId == clientModeID && parent.target != null) {
+    if (_currentKey.connId == clientModeID) {
       bind.sessionSendChat(sessionId: sessionId, text: message.text);
     } else {
       bind.cmSendChat(connId: _currentKey.connId, msg: message.text);
@@ -495,17 +518,8 @@ class ChatModel with ChangeNotifier {
   }
 
   updateConnIdOfKey(MessageKey key) {
-    if (_messages.keys
-            .toList()
-            .firstWhereOrNull((e) => e == key && e.connId != key.connId) !=
-        null) {
-      final value = _messages.remove(key);
-      if (value != null) {
-        _messages[key] = value;
-      }
-    }
     if (_currentKey == key || _currentKey.peerId.isEmpty) {
-      _currentKey = key; // hash != assign
+      _currentKey = key;
     }
   }
 
@@ -533,6 +547,7 @@ class ChatModel with ChangeNotifier {
   }
 
   close() {
+    SbsChatWindowBridge.end(this);
     hideChatIconOverlay();
     hideChatWindowOverlay();
     notifyListeners();
@@ -543,7 +558,8 @@ class ChatModel with ChangeNotifier {
   }
 
   void requestChatInputFocus() {
-    Timer(Duration(milliseconds: 100), () {
+    _chatFocusTimer?.cancel();
+    _chatFocusTimer = Timer(Duration(milliseconds: 100), () {
       if (inputNode.hasListeners && inputNode.canRequestFocus) {
         inputNode.requestFocus();
       }

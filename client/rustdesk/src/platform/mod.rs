@@ -40,11 +40,6 @@ use std::sync::{Arc, Mutex};
 // Restrict names because installers interpolate them into privileged scripts and paths.
 #[cfg(any(windows, target_os = "macos"))]
 fn validate_install_app_name(app_name: &str) -> ResultType<()> {
-    // SBS Desk is a fixed product display name. Windows uses a separate safe
-    // service identifier, so this does not permit arbitrary shell input.
-    if cfg!(windows) && app_name == "SBS Desk" {
-        return Ok(());
-    }
     let mut bytes = app_name.bytes();
     let Some(first) = bytes.next() else {
         hbb_common::bail!("Application name must not be empty.");
@@ -258,7 +253,6 @@ mod tests {
             "1RustDesk",
             "_RustDesk",
             "Rust_Desk",
-            "SBS Desk",
         ] {
             assert!(validate_install_app_name(app_name).is_ok(), "{app_name}");
         }

@@ -1803,9 +1803,15 @@ impl Client {
 
         for i in 1..=3 {
             // use different socket due to current hbbs implementation requiring different nat address for each attempt
-            let mut socket = connect_tcp(rendezvous_server, CONNECT_TIMEOUT)
-                .await
-                .with_context(|| "Failed to connect to rendezvous server")?;
+            let mut socket = match connect_tcp(rendezvous_server, CONNECT_TIMEOUT).await {
+                Ok(socket) => socket,
+                Err(err) if i < 3 => {
+                    log::warn!("Relay rendezvous connection attempt {i} failed: {err:#}");
+                    hbb_common::tokio::time::sleep(Duration::from_millis(250 * i)).await;
+                    continue;
+                }
+                Err(err) => return Err(err.context("Failed to connect to rendezvous server")),
+            };
 
             if !key.is_empty() && (!token.is_empty() || !switch_code.is_empty()) {
                 secure_tcp(&mut socket, key).await?;
@@ -2838,7 +2844,6 @@ pub struct LoginConfigHandler {
     password: Vec<u8>, // remember password for reconnect
     pub remember: bool,
     login_method: login_method::LoginMethod,
-    request_reason: String,
     config: PeerConfig,
     pub port_forward: (String, i32),
     /// This login's `multiplex`, filled with `port_forward` under the turn
@@ -2958,10 +2963,8 @@ impl LoginConfigHandler {
         self.id = id;
         self.conn_type = conn_type;
         self.login_method = Default::default();
-        self.request_reason.clear();
         if !login_method.is_empty() && !self.set_login_method(login_method) {
-            // The login-method extension may contain requester-supplied metadata.
-            log::warn!("Failed to initialize login method");
+            log::warn!("Failed to initialize login method: {}", login_method);
         }
         let config = self.load_config();
         self.remember = !config.password.is_empty();
@@ -3871,7 +3874,6 @@ impl LoginConfigHandler {
             os_login,
             hwid,
             avatar,
-            request_reason: self.request_reason.clone(),
             ..Default::default()
         };
         if self.skips_saved_password() {

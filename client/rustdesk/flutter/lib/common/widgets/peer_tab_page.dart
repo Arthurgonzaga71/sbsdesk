@@ -7,6 +7,7 @@ import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/common/widgets/my_group.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/common/widgets/peer_card.dart';
+import 'package:flutter_hbb/common/widgets/sbs_compact_scope.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
 import 'package:flutter_hbb/desktop/widgets/material_mod_popup_menu.dart'
@@ -27,7 +28,8 @@ import '../../common.dart';
 import '../../models/platform_model.dart';
 
 class PeerTabPage extends StatefulWidget {
-  const PeerTabPage({Key? key}) : super(key: key);
+  final bool compactDesktop;
+  const PeerTabPage({Key? key, this.compactDesktop = false}) : super(key: key);
   @override
   State<PeerTabPage> createState() => _PeerTabPageState();
 }
@@ -44,6 +46,7 @@ EdgeInsets? _menuPadding() {
 
 class _PeerTabPageState extends State<PeerTabPage>
     with SingleTickerProviderStateMixin {
+  int _statusFilter = 0;
   final List<_TabEntry> entries = [
     _TabEntry(RecentPeersView(
       menuPadding: _menuPadding(),
@@ -110,8 +113,14 @@ class _PeerTabPageState extends State<PeerTabPage>
       textBaseline: TextBaseline.ideographic,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (widget.compactDesktop)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(14, 14, 14, 10),
+            child: Text('Dispositivos', style: TextStyle(
+              fontSize: 18, fontWeight: FontWeight.w600)),
+          ),
         Obx(() => SizedBox(
-              height: 32,
+              height: widget.compactDesktop ? 42 : 32,
               child: Container(
                 padding: stateGlobal.isPortrait.isTrue
                     ? EdgeInsets.symmetric(horizontal: 2)
@@ -122,7 +131,7 @@ class _PeerTabPageState extends State<PeerTabPage>
                     Expanded(
                         child: visibleContextMenuListener(
                             _createSwitchBar(context))),
-                    if (stateGlobal.isPortrait.isTrue)
+                    if (stateGlobal.isPortrait.isTrue || widget.compactDesktop)
                       ..._portraitRightActions(context)
                     else
                       ..._landscapeRightActions(context)
@@ -130,6 +139,25 @@ class _PeerTabPageState extends State<PeerTabPage>
                 )),
               ),
             ).paddingOnly(right: stateGlobal.isPortrait.isTrue ? 0 : 12)),
+        if (widget.compactDesktop)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+            child: Row(children: [
+              for (final item in [(0, 'Todos'), (1, 'Online'), (2, 'Offline')])
+                Expanded(child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: ChoiceChip(
+                    label: Center(child: Text(item.$2, overflow: TextOverflow.ellipsis)),
+                    selected: _statusFilter == item.$1,
+                    onSelected: (_) => setState(() => _statusFilter = item.$1),
+                    selectedColor: const Color(0xFFD71936),
+                    backgroundColor: const Color(0xFF1E2228),
+                    labelStyle: const TextStyle(color: Colors.white, fontSize: 11),
+                    padding: EdgeInsets.zero,
+                  ),
+                )),
+            ]),
+          ),
         _createPeersView(),
       ],
     );
@@ -142,7 +170,9 @@ class _PeerTabPageState extends State<PeerTabPage>
         buildDefaultDragHandles: false,
         onReorder: model.reorder,
         scrollDirection: Axis.horizontal,
-        physics: NeverScrollableScrollPhysics(),
+        physics: widget.compactDesktop
+            ? const ClampingScrollPhysics()
+            : const NeverScrollableScrollPhysics(),
         children: model.visibleEnabledOrderedIndexs.map((t) {
           final selected = model.currentTab == t;
           final color = selected
@@ -204,6 +234,7 @@ class _PeerTabPageState extends State<PeerTabPage>
         child = entries[0].widget;
       }
     }
+    if (widget.compactDesktop) child = SbsCompactScope(statusFilter: _statusFilter, child: child);
     return Expanded(
         child: child.marginSymmetric(
             vertical: (isDesktop || isWebDesktop) ? 12.0 : 6.0));
